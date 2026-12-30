@@ -1,81 +1,918 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { ANATOMY_STRUCTURES, ANATOMY_BY_KEY, modelUrl, ATTRIBUTION, structuresFor } from 'open-anatomy-3d';
-import './style.css';
-
-const SYSTEM_ORDER = ['skin', 'skeleton', 'muscles', 'organs', 'vessels', 'nerves'];
-const SYSTEM_NAMES = {
-  ru: { skin:'Кожа', skeleton:'Скелет', muscles:'Мышцы', organs:'Внутренние органы', vessels:'Сосуды', nerves:'Нервы', joints:'Суставы' },
-  ua: { skin:'Шкіра', skeleton:'Скелет', muscles:'М’язи', organs:'Внутрішні органи', vessels:'Судини', nerves:'Нерви', joints:'Суглоби' }
-};
-const CATEGORY_NAMES = {
-  ru: { organ:'Орган', bone:'Кость', muscle:'Мышца', vessel:'Сосуд', nerve:'Нерв', joint:'Сустав', skin:'Кожа', other:'Анатомическая структура' },
-  ua: { organ:'Орган', bone:'Кістка', muscle:'М’яз', vessel:'Судина', nerve:'Нерв', joint:'Суглоб', skin:'Шкіра', other:'Анатомічна структура' }
-};
-const T = {
-  ru:{explore:'Исследовать тело',male:'Мужчина',female:'Женщина',systems:'СИСТЕМЫ ТЕЛА',all:'Все',structures:'СТРУКТУРЫ',clickHint:'Выберите слой или отдельную структуру',model:'3D МОДЕЛЬ',drag:'Вращайте модель, чтобы рассмотреть её со всех сторон',front:'Спереди',back:'Сзади',side:'Сбоку',loading:'Загружаем 3D-анатомию',loadingNote:'Модель загружается с открытого репозитория',clickModel:'Нажмите на объект, чтобы выбрать',inspector:'ИНСПЕКТОР',selected:'ВЫБРАНО',nothingSelected:'Ничего не выбрано',system:'СИСТЕМА',category:'КАТЕГОРИЯ',identifier:'ИДЕНТИФИКАТОР',selectNote:'Выберите анатомический объект на 3D-модели или в списке, чтобы увидеть его название и принадлежность к системе.',sources:'ИСТОЧНИКИ И ЛИЦЕНЗИЯ',visible:'видимых систем',objects:'анатомических объектов',rotate:'вращение и масштабирование',search:'Найти структуру…',ready:'Атлас готов',loadingError:'Не удалось загрузить 3D-модель. Проверьте подключение к CDN и обновите страницу.',noResults:'Ничего не найдено',layerOn:'Слой включён',layerOff:'Слой выключен',clickToSelect:'Выбрать'},
-  ua:{explore:'Дослідити тіло',male:'Чоловік',female:'Жінка',systems:'СИСТЕМИ ТІЛА',all:'Усі',structures:'СТРУКТУРИ',clickHint:'Оберіть шар або окрему структуру',model:'3D МОДЕЛЬ',drag:'Обертайте модель, щоб роздивитися її з усіх боків',front:'Спереду',back:'Ззаду',side:'Збоку',loading:'Завантажуємо 3D-анатомію',loadingNote:'Модель завантажується з відкритого репозиторію',clickModel:'Натисніть на об’єкт, щоб вибрати',inspector:'ІНСПЕКТОР',selected:'ОБРАНО',nothingSelected:'Нічого не вибрано',system:'СИСТЕМА',category:'КАТЕГОРІЯ',identifier:'ІДЕНТИФІКАТОР',selectNote:'Оберіть анатомічний об’єкт на 3D-моделі або у списку, щоб побачити його назву та належність до системи.',sources:'ДЖЕРЕЛА ТА ЛІЦЕНЗІЯ',visible:'видимих систем',objects:'анатомічних об’єктів',rotate:'обертання та масштабування',search:'Знайти структуру…',ready:'Атлас готовий',loadingError:'Не вдалося завантажити 3D-модель. Перевірте підключення до CDN та оновіть сторінку.',noResults:'Нічого не знайдено',layerOn:'Шар увімкнено',layerOff:'Шар вимкнено',clickToSelect:'Обрати'}
-};
-let lang='ru', sex='male', root=null, selectedKey=null, modelMeshes=[], raycaster, pointer, originalMaterials=new Map(), highlightMaterials=[];
-// Start with the intact outer body, matching the supplied reference images.
-// Deeper systems are enabled explicitly so overlapping anatomy does not look like stray mesh fragments.
-const enabled = Object.fromEntries(SYSTEM_ORDER.map(k=>[k,k==='skin']));
-const $ = s => document.querySelector(s);
-const stage=$('#stage'), canvas=$('#scene'), loading=$('#loading'), errorBox=$('#error');
-const scene=new THREE.Scene(); scene.background=new THREE.Color('#081321');
-const camera=new THREE.PerspectiveCamera(34,1,0.01,100); camera.position.set(0,1.05,4.5);
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
-const controls=new OrbitControls(camera,canvas); controls.enableDamping=true; controls.dampingFactor=.06; controls.target.set(0,0.9,0); controls.minDistance=1.2; controls.maxDistance=9;
-scene.add(new THREE.HemisphereLight(0xc8ddff,0x293346,2.0));
-const keyLight=new THREE.DirectionalLight(0xffffff,3.0); keyLight.position.set(3,5,4); scene.add(keyLight);
-const rimLight=new THREE.DirectionalLight(0x70a9d8,2.2); rimLight.position.set(-4,2,-3); scene.add(rimLight);
-const fillLight=new THREE.DirectionalLight(0xffffff,1.1); fillLight.position.set(-2,1,4); scene.add(fillLight);
-raycaster=new THREE.Raycaster(); pointer=new THREE.Vector2();
-
-function t(k){return T[lang][k]||k}
-function translateStatic(){document.documentElement.lang=lang;document.querySelectorAll('[data-t]').forEach(el=>{const k=el.dataset.t;if(T[lang][k])el.textContent=T[lang][k]});$('#search').placeholder=t('search');$('#attribution').textContent=ATTRIBUTION;}
-function systemLabel(key){return SYSTEM_NAMES[lang][key]||key}
-function categoryLabel(item){const c=String(item?.category||'other').toLowerCase();return CATEGORY_NAMES[lang][c]||c}
-function getCatalog(){return structuresFor(sex).filter(x=>x && x.key)}
-function disposeModel(){if(root){scene.remove(root);root.traverse(o=>{if(o.isMesh){o.geometry?.dispose();const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>m?.dispose())}})}highlightMaterials.forEach(m=>m.dispose());highlightMaterials=[];root=null;modelMeshes=[];originalMaterials.clear();selectedKey=null;renderSelected(null)}
-function frameModel(obj){const box=new THREE.Box3().setFromObject(obj);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());obj.position.x-=center.x;obj.position.z-=center.z;obj.position.y-=box.min.y;const maxDim=Math.max(size.x,size.y,size.z);camera.position.set(0,maxDim*.56,maxDim*2.9);camera.near=maxDim/1000;camera.far=maxDim*30;camera.updateProjectionMatrix();controls.target.set(0,size.y*.49,0);controls.update()}
-async function loadModel(){
-  disposeModel();$('#status-text').textContent=lang==='ru'?'Загрузка модели…':'Завантаження моделі…';loading.classList.remove('hidden');errorBox.classList.add('hidden');
-  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  try{
-    const gltf=await loader.loadAsync(modelUrl(sex));root=gltf.scene;scene.add(root);frameModel(root);
-    root.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;modelMeshes.push(obj);originalMaterials.set(obj,obj.material);}});
-    // System nodes are the authoritative layer boundaries in the source GLB.
-    applyLayerVisibility();
-    $('#mesh-count').textContent=modelMeshes.length.toLocaleString(lang==='ru'?'ru-RU':'uk-UA');
-    renderLayers();renderStructures();$('#status-text').textContent=t('ready');loading.classList.add('hidden');
-    // Keep the clean external-body view on first load; selection is user-driven.
-    updateVisibleCount();
-  }catch(err){console.error(err);loading.classList.add('hidden');errorBox.textContent=t('loadingError');errorBox.classList.remove('hidden');$('#status-text').textContent='Offline';}
+import '@fontsource-variable/manrope'
+import './style.css'
+import {
+  Box,
+  PersonStanding,
+  BookOpen,
+  Search,
+  ChevronDown,
+  ChevronRight,
+  Heart,
+  Star,
+  Move3d,
+  Brain,
+  Focus,
+  Layers,
+  Rotate3d,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Orbit,
+  Maximize,
+  Minimize,
+  Bone,
+  Activity,
+  UserRound,
+  Expand,
+  Lightbulb,
+  MessageCircleQuestion,
+  ArrowUpRight,
+  Eye,
+  X,
+  Info,
+  Flower2,
+  MousePointer2,
+  Dumbbell,
+  Network,
+  HeartPulse,
+} from 'lucide'
+import { structuresFor, ATTRIBUTION } from 'open-anatomy-3d'
+import { anatomy } from './structures'
+import { regions } from './regions'
+import { viewer } from './scene'
+const $ = (id) => document.getElementById(id)
+const icon = (data, size = 18) =>
+  '<svg viewBox="0 0 24 24" width="' +
+  size +
+  '" height="' +
+  size +
+  '" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  data[2]
+    .map(
+      ([tag, attrs]) =>
+        '<' +
+        tag +
+        ' ' +
+        Object.entries(attrs)
+          .filter(([k]) => k !== 'key')
+          .map(([k, v]) => k + '="' + v + '"')
+          .join(' ') +
+        '/>',
+    )
+    .join('') +
+  '</svg>'
+let lang = 0,
+  sex = 'male',
+  chosen = 'neck_muscles_r',
+  open = 1,
+  filter = 'regions',
+  mode = '3d',
+  view = 12,
+  isolated = false,
+  spinning = false,
+  tab = 0,
+  back = false,
+  scene,
+  loading = true,
+  failed = false,
+  ready = false,
+  serial = 0
+const enabled = new Set(['muscles', 'skeleton'])
+const systems = {
+  skin: ['Кожа', 'Шкіра', UserRound, '#edbba4'],
+  muscles: ['Мышцы', 'М’язи', Dumbbell, '#ff8278'],
+  organs: ['Органы', 'Органи', Heart, '#ff637f'],
+  skeleton: ['Скелет', 'Скелет', Bone, '#f1d9ba'],
+  joints: ['Суставы', 'Суглоби', Orbit, '#46dfff'],
+  vessels: ['Сосуды', 'Судини', Activity, '#ea75c8'],
+  nerves: ['Нервы', 'Нерви', Network, '#f8cd5c'],
 }
-function renderLayers(){const box=$('#layers');box.innerHTML='';SYSTEM_ORDER.forEach((key,i)=>{const on=enabled[key];const row=document.createElement('button');row.className='layer-row'+(on?' is-on':'');row.innerHTML=`<span class="layer-swatch sw-${key}"></span><span class="layer-name">${systemLabel(key)}</span><span class="layer-state">${on?'●':'○'}</span>`;row.title=on?t('layerOn'):t('layerOff');row.addEventListener('click',()=>toggleLayer(key));box.append(row)});updateVisibleCount()}
-function applyLayerVisibility(){if(!root)return;for(const sys of SYSTEM_ORDER){const group=root.getObjectByName(sys);if(group)group.visible=enabled[sys];}}
-function toggleLayer(key){enabled[key]=!enabled[key];applyLayerVisibility();renderLayers();renderStructures();if(selectedKey){const item=ANATOMY_BY_KEY[selectedKey];if(item&&item.system===key&&!enabled[key])renderSelected(item)}}
-function renderStructures(){const list=$('#structure-list'),q=$('#search').value.trim().toLowerCase();const catalog=getCatalog().filter(x=>!q||`${x.label} ${x.key} ${x.system}`.toLowerCase().includes(q));$('#structure-count').textContent=catalog.length;list.innerHTML='';catalog.forEach(item=>{const row=document.createElement('button');row.className='structure-row'+(selectedKey===item.key?' selected':'');row.dataset.key=item.key;row.innerHTML=`<span class="structure-dot" style="--dot:${item.color||'#8aa4bd'}"></span><span>${item.label||item.key}</span>`;row.addEventListener('click',()=>selectStructure(item));list.append(row)});if(!catalog.length)list.innerHTML=`<div class="muted">${t('noResults')}</div>`}
-function restoreHighlight(){for(const [mesh,mat] of originalMaterials)mesh.material=mat;highlightMaterials.forEach(m=>m.dispose());highlightMaterials=[]}
-function findStructureNode(key){return root?.getObjectByName(key)||null}
-function selectStructure(item){if(!item)return;selectedKey=item.key;if(item.system&&SYSTEM_ORDER.includes(item.system)&&!enabled[item.system]){enabled[item.system]=true;applyLayerVisibility();renderLayers()}restoreHighlight();const node=findStructureNode(item.key);if(node){node.traverse(obj=>{if(!obj.isMesh)return;const source=Array.isArray(obj.material)?obj.material:[obj.material];const clones=source.map(m=>{const c=m.clone();if(c.emissive){c.emissive.set('#ffad68');c.emissiveIntensity=.9;}else{c.color?.lerp(new THREE.Color('#ffad68'),.32);}highlightMaterials.push(c);return c;});obj.material=Array.isArray(obj.material)?clones:clones[0];});let p=node;while(p&&p!==root){if(p.name&&SYSTEM_ORDER.includes(p.name))p.visible=true;p=p.parent}}
-  renderSelected(item);renderStructures();if(node){const b=new THREE.Box3().setFromObject(node);if(!b.isEmpty()){const c=b.getCenter(new THREE.Vector3());controls.target.lerp(c,.65);controls.update()}}}
-function renderSelected(item){$('#selected-title').textContent=item?.label||t('nothingSelected');$('#selected-meta').textContent=item?.sex?`${item.sex} · ${item.key}`:(item?.key||'—');$('#selected-system').textContent=item?systemLabel(item.system):'—';$('#selected-category').textContent=item?categoryLabel(item):'—';$('#selected-key').textContent=item?.key||'—'}
-function updateVisibleCount(){$('#visible-count').textContent=SYSTEM_ORDER.filter(k=>enabled[k]).length}
-function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
-function setCamera(which){const distance=camera.position.distanceTo(controls.target)||4;const y=which==='front'?controls.target.y:which==='back'?controls.target.y:controls.target.y;const pos=which==='front'?new THREE.Vector3(0,y,distance):which==='back'?new THREE.Vector3(0,y,-distance):new THREE.Vector3(distance,y,0);camera.position.copy(controls.target).add(pos.sub(controls.target).normalize().multiplyScalar(distance));camera.lookAt(controls.target);controls.update();document.querySelectorAll('[data-camera]').forEach(b=>b.classList.toggle('active',b.dataset.camera===which))}
-function isEffectivelyVisible(obj){for(let p=obj;p&&p!==root;p=p.parent)if(!p.visible)return false;return true}
-function onPick(e){const rect=canvas.getBoundingClientRect();pointer.x=((e.clientX-rect.left)/rect.width)*2-1;pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(modelMeshes.filter(isEffectivelyVisible),false);if(!hits.length)return;let obj=hits[0].object,item=null;while(obj&&obj!==root&&!item){item=ANATOMY_BY_KEY[obj.name]||null;obj=obj.parent;}if(item)selectStructure(item)}
-
-$('#lang-btn').addEventListener('click',()=>{lang=lang==='ru'?'ua':'ru';translateStatic();renderLayers();renderStructures();if(selectedKey)renderSelected(ANATOMY_BY_KEY[selectedKey]);});
-document.querySelectorAll('[data-sex]').forEach(b=>b.addEventListener('click',()=>{if(sex===b.dataset.sex)return;sex=b.dataset.sex;document.querySelectorAll('[data-sex]').forEach(x=>x.classList.toggle('active',x===b));loadModel()}));
-$('#all-layers').addEventListener('click',()=>{SYSTEM_ORDER.forEach(k=>enabled[k]=true);applyLayerVisibility();renderLayers();renderStructures()});
-$('#search').addEventListener('input',renderStructures);
-document.querySelectorAll('[data-camera]').forEach(b=>b.addEventListener('click',()=>setCamera(b.dataset.camera)));
-$('#zoom-in').addEventListener('click',()=>{camera.position.lerp(controls.target,.12);controls.update()});$('#zoom-out').addEventListener('click',()=>{camera.position.lerp(controls.target,-.12);controls.update()});$('#reset').addEventListener('click',()=>{if(root)frameModel(root);document.querySelectorAll('[data-camera]').forEach(x=>x.classList.toggle('active',x.dataset.camera==='front'))});
-canvas.addEventListener('click',onPick);window.addEventListener('resize',resize);resize();
-function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
-translateStatic();renderLayers();loadModel();
+let stars = new Set()
+try {
+  stars = new Set(JSON.parse(localStorage.atlasStars || '[]'))
+} catch {}
+const t = (ru, uk) => (lang ? uk : ru)
+const sys = (id) => systems[id][lang]
+const items = () =>
+  structuresFor(sex).map((x) => ({
+    ...x,
+    ...anatomy[x.key.replace(/_[lr]$/, '')],
+  }))
+const current = () => items().find((x) => x.key === chosen)
+const itemIsJoint = () => current()?.system === 'joints'
+function name(item) {
+  const side = item.key.endsWith('_l')
+    ? t('слева', 'ліворуч')
+    : item.key.endsWith('_r')
+      ? t('справа', 'праворуч')
+      : ''
+  return item.title[lang] + (side ? ' · ' + side : '')
+}
+function btn(action, value, body, on = false, title = '', extra = '') {
+  return (
+    '<button type="button" data-' +
+    action +
+    '="' +
+    value +
+    '" class="' +
+    (on ? 'on' : '') +
+    '" ' +
+    (title ? 'title="' + title + '" aria-label="' + title + '"' : '') +
+    ' ' +
+    extra +
+    '>' +
+    body +
+    '</button>'
+  )
+}
+function art(i, cls = 'thumb') {
+  if (i === 16)
+    return '<div class="' + cls + ' skinArt">' + icon(UserRound, 34) + '</div>'
+  return (
+    '<div class="' +
+    cls +
+    '" style="background-position:' +
+    ((i % 4) * 100) / 3 +
+    '% ' +
+    (Math.floor(i / 4) * 100) / 3 +
+    '%"></div>'
+  )
+}
+function header() {
+  document.documentElement.lang = lang ? 'uk' : 'ru'
+  document.title = $('brand').innerText = t('Атлас тела', 'Атлас тіла')
+  $('tagline').textContent = t(
+    'Интерактивная психосоматика',
+    'Інтерактивна психосоматика',
+  )
+  $('modes').innerHTML =
+    btn(
+      'mode',
+      '3d',
+      icon(Box) + '3D ' + t('модель', 'модель'),
+      mode === '3d',
+    ) +
+    btn(
+      'mode',
+      '2d',
+      icon(PersonStanding) + '2D ' + t('схема', 'схема'),
+      mode === '2d',
+    ) +
+    btn('library', 1, icon(BookOpen) + t('Библиотека', 'Бібліотека'))
+  $('lang').innerHTML =
+    btn('lang', 0, 'RU', !lang) + btn('lang', 1, 'UA', !!lang)
+  $('sex').innerHTML =
+    btn('sex', 'male', t('Мужчина', 'Чоловік'), sex === 'male') +
+    btn('sex', 'female', t('Женщина', 'Жінка'), sex === 'female')
+  $('glass').innerHTML = icon(Search)
+  $('search').placeholder = t('Поиск по телу', 'Пошук по тілу')
+  $('search').setAttribute('aria-label', $('search').placeholder)
+  $('credits').textContent = ATTRIBUTION
+  $('sources').innerHTML = icon(Info, 15) + t('Об источниках', 'Про джерела')
+  $('sources').dataset.library = 1
+}
+function list(reveal = false) {
+  $('filters').innerHTML = [
+    ['regions', t('Области', 'Ділянки')],
+    ['organs', sys('organs')],
+    ['muscles', sys('muscles')],
+    ['saved', icon(Star, 16)],
+  ]
+    .map(([k, l]) =>
+      btn(
+        'filter',
+        k,
+        l,
+        k === filter,
+        k === 'saved' ? t('Избранное', 'Обране') : '',
+      ),
+    )
+    .join('')
+  const norm = (s) => s.toLowerCase().replaceAll('ё', 'е').replace(/[’'ʼ]/g, '')
+  const query = norm($('search').value.trim()),
+    all = items()
+  const rows = all.filter(
+    (x) =>
+      (filter === 'regions' ||
+        filter === x.system ||
+        (filter === 'saved' && stars.has(x.key))) &&
+      norm(
+        [
+          name(x),
+          ...x.title,
+          x.key,
+          x.label,
+          sys(x.system),
+          ...regions[x.region].slice(0, 2),
+        ].join(' '),
+      ).includes(query),
+  )
+  const box = $('list'),
+    old = box.scrollTop
+  const row = (x) =>
+    btn(
+      'pick',
+      x.key,
+      '<i style="background:' +
+        systems[x.system][3] +
+        '"></i><span>' +
+        name(x) +
+        '</span>',
+      x.key === chosen,
+    )
+  box.innerHTML =
+    filter === 'regions' && !query
+      ? regions
+          .map((r, i) => {
+            const group = rows.filter((x) => x.region === i)
+            return (
+              '<section>' +
+              btn(
+                'area',
+                i,
+                art(i) +
+                  '<b>' +
+                  r[lang] +
+                  '</b>' +
+                  icon(i === open ? ChevronDown : ChevronRight, 16),
+                i === open,
+              ) +
+              (i === open
+                ? '<div class="sub">' + group.map(row).join('') + '</div>'
+                : '') +
+              '</section>'
+            )
+          })
+          .join('')
+      : rows.map(row).join('')
+  if (!rows.length)
+    box.textContent =
+      filter === 'saved'
+        ? t(
+            'Нажмите на звезду в карточке, чтобы сохранить структуру.',
+            'Натисніть на зірку в картці, щоб зберегти структуру.',
+          )
+        : t('Совпадений нет', 'Збігів немає')
+  box.scrollTop = old
+  const target = box.querySelector('[data-pick].on')
+  if (
+    reveal &&
+    target &&
+    (target.offsetTop < box.scrollTop ||
+      target.offsetTop + target.offsetHeight > box.scrollTop + box.clientHeight)
+  )
+    box.scrollTop = target.offsetTop - box.clientHeight * 0.32
+  $('count').textContent =
+    t('Структуры', 'Структури') + '  ·  ' + rows.length + ' / ' + all.length
+}
+function toolbar() {
+  $('layers').hidden = mode !== '3d'
+  $('layers').innerHTML =
+    '<div class="layerHead"><b>' +
+    t('Слои', 'Шари') +
+    '</b>' +
+    btn(
+      'preset',
+      'base',
+      icon(RotateCcw, 15),
+      false,
+      t('Вернуть мышцы и скелет', 'Повернути м’язи й скелет'),
+    ) +
+    '</div>' +
+    Object.entries(systems)
+      .map(
+        ([id, s]) =>
+          '<div class="layer"><button data-solo="' +
+          id +
+          '" title="' +
+          t('Показать только этот слой', 'Показати лише цей шар') +
+          '"><span style="color:' +
+          s[3] +
+          '">' +
+          icon(s[2], 17) +
+          '</span>' +
+          s[lang] +
+          '</button>' +
+          btn(
+            'toggle',
+            id,
+            '<i></i>',
+            enabled.has(id) && !isolated,
+            t('Переключить слой ', 'Перемкнути шар ') + s[lang],
+            'role="switch" aria-checked="' +
+              (enabled.has(id) && !isolated) +
+              '"',
+          ) +
+          '</div>',
+      )
+      .join('')
+  $('views').innerHTML = (
+    mode === '3d'
+      ? [
+          [0, t('Спереди', 'Спереду')],
+          [180, t('Сзади', 'Ззаду')],
+          [90, t('Слева', 'Ліворуч')],
+          [-90, t('Справа', 'Праворуч')],
+        ]
+      : [
+          [0, t('Спереди', 'Спереду')],
+          [180, t('Сзади', 'Ззаду')],
+        ]
+  )
+    .map(([v, l]) =>
+      btn('view', v, l, mode === '3d' ? v === view : back === (v === 180)),
+    )
+    .join('')
+  $('tools').innerHTML =
+    mode === '3d'
+      ? btn(
+          'act',
+          'spin',
+          icon(Rotate3d, 21),
+          spinning,
+          t('Автовращение', 'Автообертання'),
+        ) +
+        btn('act', 'out', icon(ZoomOut), false, t('Отдалить', 'Віддалити')) +
+        btn('act', 'reset', icon(Focus), false, t('Всё тело', 'Усе тіло')) +
+        btn('act', 'in', icon(ZoomIn), false, t('Приблизить', 'Наблизити')) +
+        btn(
+          'act',
+          'wide',
+          icon(document.body.classList.contains('wide') ? Minimize : Maximize),
+          false,
+          t('Расширить / свернуть', 'Розгорнути / згорнути'),
+        )
+      : '<small>' +
+        t('Общая схема областей тела', 'Загальна схема ділянок тіла') +
+        '</small>'
+  $('scene').hidden = $('ring').hidden = mode !== '3d'
+  $('map').hidden = mode === '3d'
+  $('label').hidden = $('tip').hidden = true
+  const status = $('loading')
+  status.hidden = mode === '2d' || (!loading && !failed)
+  status.innerHTML = failed
+    ? t(
+        '3D недоступно. Проверьте WebGL 2 и загрузку файлов.',
+        '3D недоступне. Перевірте WebGL 2 та завантаження файлів.',
+      ) + btn('retry', 1, t('Повторить', 'Повторити'))
+    : t('Загрузка 3D…', 'Завантаження 3D…')
+  if (mode === '2d') mapView()
+}
+const headTitles = () => [
+  t('Анатомия и функции', 'Анатомія та функції'),
+  t('Возможные физические причины', 'Можливі фізичні причини'),
+  t('Психоэмоциональные факторы', 'Психоемоційні чинники'),
+  t('Вопросы к себе', 'Запитання до себе'),
+  t('Метафора для размышления', 'Метафора для роздумів'),
+]
+function details() {
+  const item = current(),
+    r = regions[item.region],
+    heads = headTitles()
+  const values = [
+    item.description[lang],
+    r[2 + lang],
+    r[4 + lang],
+    r[6 + lang] +
+      ' ' +
+      t(
+        'Что помогает и что мешает в повседневной жизни?',
+        'Що допомагає і що заважає в повсякденному житті?',
+      ),
+    r[8 + lang] +
+      ' ' +
+      t(
+        'Это авторский вопрос для саморефлексии. Он не указывает на причину заболевания.',
+        'Це авторське запитання для саморефлексії. Воно не вказує на причину хвороби.',
+      ),
+  ]
+  const tabNames = [
+    t('Обзор', 'Огляд'),
+    t('Причины', 'Причини'),
+    t('Психика', 'Психіка'),
+    t('Вопросы', 'Питання'),
+    t('Символика', 'Символіка'),
+  ]
+  const block = (i) =>
+    '<article class="b' +
+    i +
+    '">' +
+    icon([BookOpen, Activity, Brain, MessageCircleQuestion, Flower2][i], 19) +
+    '<div><b>' +
+    heads[i] +
+    '</b><p>' +
+    values[i] +
+    '</p></div></article>'
+  const note =
+    t('Контекст для области «', 'Контекст для ділянки «') +
+    r[lang] +
+    t(
+      '». По месту боли нельзя установить её причину.',
+      '». За місцем болю не можна встановити його причину.',
+    )
+  const marker =
+    item.system === 'joints'
+      ? t(
+          'Голубые точки обозначают центры суставов. Выбранный сустав выделен золотым.',
+          'Блакитні точки позначають центри суглобів. Вибраний суглоб виділено золотим.',
+        )
+      : item.system === 'skin'
+        ? t(
+            'Нажмите на поверхность, чтобы открыть ближайшую мышцу или кость.',
+            'Натисніть на поверхню, щоб відкрити найближчий м’яз або кістку.',
+          )
+        : ''
+  const caution = t(
+    'При внезапной сильной боли, давлении в груди, выраженной одышке, внезапной слабости с одной стороны или нарушении речи вызовите экстренную помощь.',
+    'У разі раптового сильного болю, тиску в грудях, вираженої задишки, раптової слабкості з одного боку чи порушення мовлення викличте екстрену допомогу.',
+  )
+  $('details').innerHTML =
+    '<div class="heading"><div><h1 id="title">' +
+    name(item) +
+    '</h1><small>' +
+    sys(item.system) +
+    ' · ' +
+    r[lang] +
+    '</small></div>' +
+    btn(
+      'act',
+      'star',
+      icon(Star),
+      stars.has(chosen),
+      t('В избранное', 'До обраного'),
+    ) +
+    '</div>' +
+    '<div class="actions">' +
+    btn('act', 'focus', icon(Focus, 16) + t('Приблизить', 'Наблизити')) +
+    btn(
+      'act',
+      'only',
+      icon(isolated ? Layers : Eye, 16) +
+        (isolated
+          ? t('Вернуть слои', 'Повернути шари')
+          : t('Изолировать', 'Ізолювати')),
+      isolated,
+    ) +
+    '</div>' +
+    '<div class="scroll reader">' +
+    (item.region === 16
+      ? ''
+      : '<div class="banner">' +
+        art(item.region, 'picture') +
+        '<span>' +
+        r[lang] +
+        '</span></div>') +
+    '<div class="tabs">' +
+    tabNames.map((l, i) => btn('tab', i, l, tab === i)).join('') +
+    '</div>' +
+    (marker ? '<p class="note">' + marker + '</p>' : '') +
+    (tab === 0 ? block(0) : '') +
+    '<p class="note">' +
+    note +
+    '</p>' +
+    (tab === 0 ? [1, 2, 3, 4].map(block).join('') : block(tab)) +
+    '<p class="warn">' +
+    caution +
+    '</p>' +
+    btn(
+      'library',
+      1,
+      icon(BookOpen, 15) + t('Источники и методика', 'Джерела та методика'),
+    ) +
+    '</div>'
+}
+function mapView() {
+  const box = $('map')
+  box.classList.toggle('reverse', back)
+  const marks = [
+    [50, 10, 'skull'],
+    [50, 16, 'neck_muscles_r'],
+    [50, 22, back ? 'trapezius_r' : 'chest_muscles_r'],
+    [50, 32, back ? 'spine_lumbar' : 'abdominal_muscles'],
+    [50, 43, 'pelvis'],
+  ]
+  for (const side of [-1, 1]) {
+    const suffix = side * (back ? -1 : 1) > 0 ? '_l' : '_r'
+    for (const [x, y, id] of [
+      [24, 21, 'deltoid'],
+      [32, 27, 'upper_arm_muscles'],
+      [35, 32, 'elbow'],
+      [40, 37, 'forearm_muscles'],
+      [42, 44, 'hand'],
+      [17, 55, back ? 'hamstrings' : 'quadriceps'],
+      [16, 62, 'knee'],
+      [17, 71, back ? 'calf' : 'shin_muscles'],
+      [21, 84, 'foot'],
+    ])
+      marks.push([50 + x * side, y, id + suffix])
+  }
+  box.innerHTML = marks
+    .map(([x, y, id]) =>
+      btn(
+        'mark',
+        id,
+        '',
+        chosen === id,
+        name(items().find((a) => a.key === id)),
+        'style="left:' + x + '%;top:' + y + '%"',
+      ),
+    )
+    .join('')
+}
+function render(reveal = false) {
+  header()
+  list(reveal)
+  toolbar()
+  details()
+  if (ready) scene.show(enabled, chosen, isolated, mode === '3d')
+}
+function stop() {
+  spinning = false
+  scene?.spin(false)
+}
+function enable(k) {
+  if (k === 'skin') enabled.clear()
+  else enabled.delete('skin')
+  enabled.add(k)
+}
+function pick(key, fromMap = false) {
+  stop()
+  const changed = key !== chosen
+  chosen = key
+  const item = current()
+  open = item.region
+  if (changed) tab = 0
+  if (fromMap) {
+    filter = 'regions'
+    $('search').value = ''
+  }
+  if (!enabled.has(item.system)) {
+    if (enabled.has('skin') && ['muscles', 'skeleton'].includes(item.system)) {
+      enable('muscles')
+      enable('skeleton')
+    }
+    enable(item.system)
+  }
+  if (!fromMap && mode === '2d') mode = '3d'
+  if (
+    fromMap &&
+    mode === '2d' &&
+    ![...$('map').querySelectorAll('[data-mark]')].some(
+      (b) => b.dataset.mark === key,
+    )
+  )
+    mode = '3d'
+  render(true)
+  if (ready && (!fromMap || isolated)) scene.fit(isolated ? key : null)
+}
+function library() {
+  const link = (url, text, desc) =>
+    '<a target="_blank" rel="noopener noreferrer" href="' +
+    url +
+    '">' +
+    text +
+    icon(ArrowUpRight, 15) +
+    '</a><p>' +
+    desc +
+    '</p>'
+  $('modal').innerHTML =
+    '<div class="heading"><h2>' +
+    t('Библиотека', 'Бібліотека') +
+    '</h2>' +
+    btn('close', 1, icon(X), false, t('Закрыть', 'Закрити')) +
+    '</div><p>' +
+    t(
+      'Атлас помогает изучать тело. Стресс и сон могут влиять на боль, но по отдельному симптому нельзя определить эмоцию, диагноз или лечение. Повторяющуюся или необъяснимую боль обсудите с врачом.',
+      'Атлас допомагає вивчати тіло. Стрес і сон можуть впливати на біль, але за окремим симптомом не можна визначити емоцію, діагноз чи лікування. Повторюваний або незрозумілий біль обговоріть із лікарем.',
+    ) +
+    '</p>' +
+    link(
+      'https://openstax.org/books/anatomy-and-physiology-2e/pages/preface',
+      'OpenStax · Anatomy and Physiology 2e',
+      t('Строение тела и функции систем.', 'Будова тіла й функції систем.'),
+    ) +
+    link(
+      'https://www.iasp-pain.org/resources/terminology/',
+      'IASP · Pain',
+      t(
+        'Биологические, психологические и социальные факторы боли.',
+        'Біологічні, психологічні й соціальні чинники болю.',
+      ),
+    ) +
+    link(
+      'https://www.noigroup.com/explain-pain-scientific-evidence-base/',
+      'D. Butler, L. Moseley · Explain Pain',
+      t(
+        'Восприятие боли, внимание и ожидание угрозы.',
+        'Сприйняття болю, увага й очікування загрози.',
+      ),
+    ) +
+    link(
+      'https://books.google.com/books?id=ByH7KAAACAAJ',
+      'R. Sapolsky · Why Zebras Don’t Get Ulcers',
+      t('Физиология реакции на стресс.', 'Фізіологія реакції на стрес.'),
+    ) +
+    link(
+      'https://www.niddk.nih.gov/health-information/digestive-diseases/irritable-bowel-syndrome/definition-facts',
+      'NIDDK · IBS',
+      t('Взаимодействие кишечника и мозга.', 'Взаємодія кишківника й мозку.'),
+    ) +
+    link(
+      'https://www.nhs.uk/symptoms/',
+      'NHS · Symptoms',
+      t(
+        'Симптомы и основания для обращения за помощью.',
+        'Симптоми та підстави для звернення по допомогу.',
+      ),
+    ) +
+    '<h3>' +
+    t('Символика', 'Символіка') +
+    '</h3><p>' +
+    t(
+      'Книги ниже представляют популярные авторские взгляды. Вопросы в карточках написаны для атласа, без приписывания конкретных эмоций органам.',
+      'Наведені нижче книжки представляють популярні авторські погляди. Запитання в картках написані для атласу, без приписування конкретних емоцій органам.',
+    ) +
+    '</p>' +
+    link(
+      'https://shop.hayhouse.com/products/you-can-heal-your-life',
+      'Louise Hay · You Can Heal Your Life',
+      t(
+        'Размышления об убеждениях и самоотношении.',
+        'Роздуми про переконання й ставлення до себе.',
+      ),
+    ) +
+    link(
+      'https://leseditionsetc.com/en/books/your-bodys-telling-you-love-yourself-lise-bourbeau/',
+      'Lise Bourbeau · Your Body’s Telling You: Love Yourself!',
+      t(
+        'Метафизический подход к самонаблюдению.',
+        'Метафізичний підхід до самоспостереження.',
+      ),
+    ) +
+    link(
+      'https://creativecommons.org/licenses/by/4.0/',
+      'CC BY 4.0',
+      t(
+        'В женской модели скорректированы внешний контур мышц бедра и положение левой молочной железы.',
+        'У жіночій моделі скориговано зовнішній контур м’язів стегна та положення лівої молочної залози.',
+      ),
+    ) +
+    link(
+      'https://github.com/MervinR07/open-anatomy-3d',
+      'Open Anatomy 3D · CC BY 4.0',
+      ATTRIBUTION,
+    ) +
+    '<p>' +
+    t(
+      'Суставы обозначены точками. Цвета, волокна и поверхность головы стилизованы. Иллюстрации областей и общая 2D-схема созданы с помощью ИИ и условны. Избранное сохраняется в этом браузере.',
+      'Суглоби позначені точками. Кольори, волокна й поверхня голови стилізовані. Ілюстрації ділянок і загальну 2D-схему створено за допомогою ШІ, вони умовні. Обране зберігається в цьому браузері.',
+    ) +
+    '</p>'
+  $('dialog').showModal()
+}
+async function load() {
+  const gen = ++serial
+  stop()
+  loading = true
+  ready = false
+  failed = false
+  if (!current()) {
+    chosen = 'neck_muscles_r'
+    enable('muscles')
+  }
+  isolated = false
+  open = current().region
+  render()
+  try {
+    scene ??= viewer(
+      $('scene'),
+      (key) => pick(key, true),
+      (key, e) => {
+        const tip = $('tip'),
+          item = key && items().find((x) => x.key === key)
+        tip.hidden = !item || mode !== '3d'
+        $('scene').style.cursor = item ? 'pointer' : 'grab'
+        if (!item) return
+        const b = $('stage').getBoundingClientRect()
+        tip.textContent = name(item)
+        tip.style.left =
+          Math.max(
+            0,
+            Math.min(e.clientX - b.left + 12, b.width - tip.offsetWidth),
+          ) + 'px'
+        tip.style.top = Math.max(4, e.clientY - b.top - 42) + 'px'
+      },
+      (deg, xy) => {
+        view = deg
+        document
+          .querySelectorAll('[data-view]')
+          .forEach((b) =>
+            b.classList.toggle(
+              'on',
+              Math.abs(deg - +b.dataset.view) % 360 < 3 ||
+                (+b.dataset.view === 180 && deg < -177),
+            ),
+          )
+        const label = $('label')
+        label.hidden =
+          !xy ||
+          mode !== '3d' ||
+          isolated ||
+          xy[0] < 0 ||
+          xy[0] > 100 ||
+          xy[1] < 0 ||
+          xy[1] > 100
+        if (label.hidden) return
+        label.textContent = current().title[lang]
+        label.style.top = Math.max(3, Math.min(94, xy[1])) + '%'
+        label.style.left = xy[0] + '%'
+        label.classList.toggle('flip', xy[0] > 52)
+        if (itemIsJoint() || chosen === 'skin') label.hidden = true
+      },
+    )
+    if (!(await scene.load(sex)) || gen !== serial) return
+    ready = true
+    scene.rotate(12)
+  } catch (e) {
+    if (gen !== serial) return
+    failed = true
+    console.error(e)
+  }
+  loading = false
+  render()
+}
+$('search').oninput = () => {
+  filter = 'regions'
+  list()
+  $('list').scrollTop = 0
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button')
+  if (!b) return
+  const d = b.dataset
+  if (d.library) return library()
+  if (d.close) return $('dialog').close()
+  if (d.retry) return load()
+  if (d.sex) {
+    if (d.sex === sex) return
+    sex = d.sex
+    return load()
+  }
+  if (d.lang) {
+    lang = +d.lang
+    return render(true)
+  }
+  if (d.filter) {
+    filter = d.filter
+    $('search').value = ''
+    list()
+    $('list').scrollTop = 0
+    return
+  }
+  if (d.area) {
+    const i = +d.area
+    if (open === i) {
+      open = -1
+      list()
+      return
+    }
+    const defaults = [
+      'skull',
+      'neck_muscles_r',
+      'deltoid_r',
+      'ribs_r',
+      'heart',
+      'lung_r',
+      'stomach',
+      'spine_lumbar',
+      'elbow_r',
+      'hand_r',
+      'pelvis',
+      'quadriceps_r',
+      'knee_r',
+      'calf_r',
+      'kidney_r',
+      'aorta',
+      'skin',
+    ]
+    if (mode === '2d') return pick(defaults[i], true)
+    return pick(defaults[i])
+  }
+  if (d.pick) return pick(d.pick)
+  if (d.mark) return pick(d.mark, true)
+  if (d.tab) {
+    tab = +d.tab
+    details()
+    if (tab)
+      $('details').querySelector('.reader').scrollTop =
+        $('details').querySelector('.banner')?.offsetHeight || 0
+    return
+  }
+  if (d.mode) {
+    mode = d.mode
+    stop()
+    isolated = false
+    render()
+    if (mode === '3d') scene?.fit(null)
+    return
+  }
+  if (d.solo || d.toggle || d.preset) {
+    stop()
+    isolated = false
+    const k = d.solo || d.toggle
+    if (d.preset) {
+      enabled.clear()
+      enable('muscles')
+      enable('skeleton')
+      chosen = 'neck_muscles_r'
+    } else if (d.solo) {
+      enabled.clear()
+      enable(k)
+    } else if (enabled.has(k)) {
+      if (enabled.size === 1) {
+        enabled.clear()
+        enable(k === 'skin' ? 'muscles' : 'skin')
+      } else enabled.delete(k)
+    } else enable(k)
+    if (
+      !enabled.has(current().system) ||
+      (d.toggle &&
+        enabled.has(k) &&
+        ['organs', 'vessels', 'nerves', 'joints'].includes(k))
+    ) {
+      const preferred = {
+        muscles: 'neck_muscles_r',
+        skin: 'skin',
+        organs: 'heart',
+        joints: 'elbow_r',
+        vessels: 'aorta',
+        skeleton: 'skull',
+        nerves: 'spinal_cord',
+      }
+      chosen = preferred[enabled.has(k) ? k : [...enabled].at(-1)]
+    }
+    open = current().region
+    tab = 0
+    filter = 'regions'
+    $('search').value = ''
+    render(true)
+    scene?.fit(null, !!d.preset)
+    return
+  }
+  if (d.view) {
+    stop()
+    back = d.view === '180'
+    if (mode === '3d') scene?.rotate(+d.view)
+    toolbar()
+    return
+  }
+  switch (d.act) {
+    case 'star':
+      if (stars.has(chosen)) stars.delete(chosen)
+      else stars.add(chosen)
+      try {
+        localStorage.atlasStars = JSON.stringify([...stars])
+      } catch {}
+      list()
+      details()
+      return
+    case 'only':
+    case 'focus':
+      mode = '3d'
+      stop()
+      if (d.act === 'only') isolated = !isolated
+      render()
+      scene?.fit(d.act === 'focus' || isolated ? chosen : null)
+      return
+    case 'wide':
+      document.body.classList.toggle('wide')
+      toolbar()
+      scene?.size()
+      return
+    case 'spin':
+      spinning = !spinning
+      scene?.spin(spinning)
+      toolbar()
+      return
+    case 'reset':
+      stop()
+      isolated = false
+      render()
+      scene?.fit(null, true)
+      return
+    case 'out':
+    case 'in':
+      scene?.zoomBy(d.act === 'in' ? 1.3 : 1 / 1.3)
+      return
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('dialog').open) {
+    document.body.classList.remove('wide')
+    stop()
+    isolated = false
+    render()
+    scene?.fit(null, true)
+  }
+})
+load()
