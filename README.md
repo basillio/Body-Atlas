@@ -1,4 +1,4 @@
-# Атлас тела / Атлас тіла · 3.0
+# Атлас тела / Атлас тіла · 3.1
 
 Двуязычное веб-приложение с двумя объёмными моделями, общей 2D-схемой и карточками анатомических структур. Можно запустить в браузере с WebGL 2 на Windows или Ubuntu. Обе модели, шрифты и рисунки входят в проект. В браузере доступ в интернет нужен только для перехода к внешним источникам.
 
@@ -58,3 +58,5 @@ git push origin main
 Anatomy: BodyParts3D © The Database Center for Life Science (CC BY 4.0); female organs: Human Reference Atlas 3D Reference Organs, HuBMAP (CC BY 4.0); female body: MakeHuman (CC0). Modified by open-anatomy-3d (https://github.com/MervinR07/open-anatomy-3d), CC BY 4.0.
 
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Сохраните авторство в интерфейсе и файлы public/ATTRIBUTION.md, public/LICENSE-MODELS.md, public/credits.txt при распространении.
+
+В версии 3.1 для органов и групп мышц добавлены самостоятельные упражнения для размышления. В парных карточках показана общая символика сторон по книге Louise Hay, Heal Your Body (Left Side of Body, Right Side of Body). Для колена сопоставлены подходы Хей и Бурбо. Перенос метафор на личные ситуации — авторское упражнение, без диагностической ценности.
