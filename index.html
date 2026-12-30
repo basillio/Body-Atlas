@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07111f" />
+  <meta name="description" content="Интерактивный 3D-атлас анатомии человека с переключаемыми системами и отдельными структурами." />
+  <title>Body Atlas — 3D анатомический атлас</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <a class="brand" href="#"><span class="brand-mark">B</span><span><b>BODY ATLAS</b><small>ИНТЕРАКТИВНАЯ АНАТОМИЯ</small></span></a>
+      <div class="top-actions">
+        <span class="status"><i></i><span id="status-text">Загрузка атласа</span></span>
+        <button id="lang-btn" class="small-btn">RU / UA</button>
+      </div>
+    </header>
+    <main class="workspace">
+      <aside class="panel left-panel">
+        <div class="panel-kicker">01 / НАВИГАЦИЯ</div>
+        <h2 data-t="explore">Исследовать тело</h2>
+        <div class="segmented"><button class="sex active" data-sex="male" data-t="male">Мужчина</button><button class="sex" data-sex="female" data-t="female">Женщина</button></div>
+        <label class="search"><span>⌕</span><input id="search" placeholder="Найти структуру…" /></label>
+        <div class="section-title"><span data-t="systems">СИСТЕМЫ ТЕЛА</span><button id="all-layers" class="text-btn" data-t="all">Все</button></div>
+        <div id="layers" class="layers"></div>
+        <div class="section-title structures-title"><span data-t="structures">СТРУКТУРЫ</span><span id="structure-count" class="count">—</span></div>
+        <div id="structure-list" class="structure-list"><div class="muted">Загружаем каталог…</div></div>
+        <div class="left-foot"><span class="pulse"></span><span data-t="clickHint">Выберите слой или отдельную структуру</span></div>
+      </aside>
+
+      <section class="stage-panel">
+        <div class="stage-head">
+          <div><div class="panel-kicker" data-t="model">3D МОДЕЛЬ</div><h1 id="model-heading">Анатомия человека</h1><p id="model-subheading" data-t="drag">Вращайте модель, чтобы рассмотреть её со всех сторон</p></div>
+          <div class="view-actions"><button class="view active" data-camera="front" data-t="front">Спереди</button><button class="view" data-camera="back" data-t="back">Сзади</button><button class="view" data-camera="side" data-t="side">Сбоку</button></div>
+        </div>
+        <div id="stage">
+          <div class="stage-grid"></div>
+          <canvas id="scene"></canvas>
+          <div id="loading" class="loading"><div class="spinner"></div><b data-t="loading">Загружаем 3D-анатомию</b><span data-t="loadingNote">Модель загружается с открытого репозитория</span></div>
+          <div id="error" class="error hidden"></div>
+          <div class="stage-label top-left">ANATOMICAL VIEW <span>·</span> 360°</div>
+          <div class="stage-label bottom-left"><i></i><span data-t="clickModel">Нажмите на объект, чтобы выбрать</span></div>
+          <div class="stage-controls"><button id="zoom-in" aria-label="Zoom in">＋</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="reset" aria-label="Reset view">↺</button></div>
+        </div>
+        <div class="stage-foot"><div><b id="visible-count">0</b><span data-t="visible">видимых систем</span></div><div><b id="mesh-count">—</b><span data-t="objects">анатомических объектов</span></div><div><b>3D</b><span data-t="rotate">вращение и масштабирование</span></div></div>
+      </section>
+
+      <aside class="panel right-panel">
+        <div class="panel-kicker">02 / <span data-t="inspector">ИНСПЕКТОР</span></div>
+        <div class="selection-head"><div class="selection-icon">✳</div><div><div class="selection-label" data-t="selected">ВЫБРАНО</div><h2 id="selected-title" data-t="nothingSelected">Ничего не выбрано</h2><p id="selected-meta">—</p></div></div>
+        <div class="info-block"><div class="info-label" data-t="system">СИСТЕМА</div><div id="selected-system" class="info-value">—</div></div>
+        <div class="info-block"><div class="info-label" data-t="category">КАТЕГОРИЯ</div><div id="selected-category" class="info-value">—</div></div>
+        <div class="info-block"><div class="info-label" data-t="identifier">ИДЕНТИФИКАТОР</div><div id="selected-key" class="info-value mono">—</div></div>
+        <div class="inspector-note"><span>ⓘ</span><p data-t="selectNote">Выберите анатомический объект на 3D-модели или в списке, чтобы увидеть его название и принадлежность к системе.</p></div>
+        <div class="right-bottom"><div class="license-title" data-t="sources">ИСТОЧНИКИ И ЛИЦЕНЗИЯ</div><p id="attribution">Open Anatomy 3D · CC BY 4.0</p><a href="https://github.com/MervinR07/open-anatomy-3d" target="_blank" rel="noreferrer">Open Anatomy 3D ↗</a></div>
+      </aside>
+    </main>
+    <footer><span>BODY ATLAS</span><span>Образовательная визуализация · Не является медицинским изделием</span></footer>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
