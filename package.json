@@ -1,9 +1,19 @@
 {
   "name": "body-atlas-3d",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite --host 0.0.0.0", "build": "vite build", "start": "node server.js" },
-  "dependencies": { "express": "^4.21.2", "open-anatomy-3d": "0.1.0", "three": "^0.174.0" },
-  "devDependencies": { "vite": "^6.2.0" }
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "open-anatomy-3d": "0.1.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
 }
