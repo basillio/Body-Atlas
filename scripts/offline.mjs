@@ -26,6 +26,10 @@ const models = ['male', 'female']
       sex +
       '">' +
       b64('/models/anatomy-' + sex + '.glb') +
+      '</script><script type="application/octet-stream" id="light-' +
+      sex +
+      '">' +
+      b64('/models/light-' + sex + '.bin') +
       '</script>',
   )
   .join('')

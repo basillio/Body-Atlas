@@ -1,5 +1,5 @@
-Body Atlas 3D · 3.0
-Rendering adaptations include stylised materials, joint markers, head surface, female lateral thigh and breast placement corrections, Russian and Ukrainian catalog translations.
+Body Atlas 3D · 3.2
+Rendering adaptations include per-vertex visibility, mesh smoothing, a relaxed arm pose, cranial windows, stylised facial zones, eye and neck overlays, a pinna adapted from the MakeHuman ear, stylised materials, joint markers, head surface, female lateral thigh and breast placement corrections, Russian and Ukrainian catalog translations.
 https://creativecommons.org/licenses/by/4.0/
 public/ATTRIBUTION.md
 # Attribution

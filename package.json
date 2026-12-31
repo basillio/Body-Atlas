@@ -3,7 +3,7 @@
     "express": "^4.22.3"
   },
   "name": "body-atlas",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

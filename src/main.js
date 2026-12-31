@@ -1,3 +1,5 @@
+import { faceItems, faceZone } from './facial'
+import { drawLabels } from './plate'
 import { meaning } from './meaning.js'
 import '@fontsource-variable/manrope'
 import './style.css'
@@ -68,7 +70,9 @@ let lang = 0,
   open = 1,
   filter = 'regions',
   mode = '3d',
-  view = 12,
+  study = 'plate',
+  sectionOpen = true,
+  view = 0,
   isolated = false,
   spinning = false,
   tab = 0,
@@ -95,10 +99,18 @@ try {
 const t = (ru, uk) => (lang ? uk : ru)
 const sys = (id) => systems[id][lang]
 const items = () =>
-  structuresFor(sex).map((x) => ({
-    ...x,
-    ...anatomy[x.key.replace(/_[lr]$/, '')],
-  }))
+  structuresFor(sex)
+    .map((x) => ({
+      ...x,
+      ...anatomy[x.key.replace(/_[lr]$/, '')],
+    }))
+    .concat(faceItems)
+const snapshots = new Map()
+function recordMap() {
+  if (!snapshots.has(sex))
+    snapshots.set(sex, new Map(items().map((x) => [x.key, x])))
+  return snapshots.get(sex)
+}
 const current = () => items().find((x) => x.key === chosen)
 const itemIsJoint = () => current()?.system === 'joints'
 function name(item) {
@@ -267,7 +279,41 @@ function list(reveal = false) {
     t('Структуры', 'Структури') + '  ·  ' + rows.length + ' / ' + all.length
 }
 function toolbar() {
-  $('layers').hidden = mode !== '3d'
+  const viewer = $('stage').parentElement
+  viewer.dataset.study = mode === '3d' ? study : '2d'
+  $('studies').hidden = mode !== '3d'
+  $('studies').innerHTML =
+    btn(
+      'study',
+      'layers',
+      icon(Layers, 15) + t('Слои', 'Шари'),
+      study === 'layers',
+    ) +
+    btn(
+      'study',
+      'portrait',
+      icon(Brain, 15) + t('Голова · срез', 'Голова · зріз'),
+      study === 'portrait',
+    ) +
+    btn(
+      'study',
+      'plate',
+      icon(PersonStanding, 16) + t('Подписи', 'Підписи'),
+      study === 'plate',
+    )
+  $('section').hidden = mode !== '3d' || study !== 'portrait'
+  $('section').innerHTML = btn(
+    'act',
+    'cut',
+    icon(Layers, 15) +
+      (sectionOpen
+        ? t('Закрыть срез', 'Закрити зріз')
+        : t('Открыть срез', 'Відкрити зріз')),
+    false,
+  )
+  $('callouts').hidden =
+    mode !== '3d' || study !== 'plate' || !ready || isolated
+  $('layers').hidden = mode !== '3d' || study !== 'layers'
   $('layers').innerHTML =
     '<div class="layerHead"><b>' +
     t('Слои', 'Шари') +
@@ -346,7 +392,8 @@ function toolbar() {
       : '<small>' +
         t('Общая схема областей тела', 'Загальна схема ділянок тіла') +
         '</small>'
-  $('scene').hidden = $('ring').hidden = mode !== '3d'
+  $('scene').hidden = mode !== '3d'
+  $('ring').hidden = mode !== '3d' || study !== 'layers' || isolated
   $('map').hidden = mode === '3d'
   $('label').hidden = $('tip').hidden = true
   const status = $('loading')
@@ -444,16 +491,27 @@ function details() {
     ) +
     '</div>' +
     '<div class="actions">' +
-    btn('act', 'focus', icon(Focus, 16) + t('Приблизить', 'Наблизити')) +
-    btn(
-      'act',
-      'only',
-      icon(isolated ? Layers : Eye, 16) +
-        (isolated
-          ? t('Вернуть слои', 'Повернути шари')
-          : t('Изолировать', 'Ізолювати')),
-      isolated,
-    ) +
+    (item.zone
+      ? btn(
+          'pick',
+          item.key,
+          icon(Focus, 16) + t('Показать на лице', 'Показати на обличчі'),
+        ) +
+        btn(
+          'study',
+          'plate',
+          icon(PersonStanding, 16) + t('Всё тело', 'Усе тіло'),
+        )
+      : btn('act', 'focus', icon(Focus, 16) + t('Приблизить', 'Наблизити')) +
+        btn(
+          'act',
+          'only',
+          icon(isolated ? Layers : Eye, 16) +
+            (isolated
+              ? t('Вернуть слои', 'Повернути шари')
+              : t('Изолировать', 'Ізолювати')),
+          isolated,
+        )) +
     '</div>' +
     '<div class="scroll reader">' +
     (item.region === 16
@@ -466,14 +524,26 @@ function details() {
     '<div class="tabs">' +
     tabNames.map((l, i) => btn('tab', i, l, tab === i)).join('') +
     '</div>' +
-    ([0,2,4].includes(tab) ? meaning(item,lang) : '') +
-    (tab===2 ? block(2) : '') +
+    ([0, 2, 4].includes(tab) ? meaning(item, lang) : '') +
+    (tab === 2 ? block(2) : '') +
+    (item.zone
+      ? '<p class="note">' +
+        t(
+          'Подсветка показывает примерную область мышцы на поверхности 3D-модели.',
+          'Підсвічування показує приблизну ділянку м’яза на поверхні 3D-моделі.',
+        ) +
+        '</p>'
+      : '') +
     (marker ? '<p class="note">' + marker + '</p>' : '') +
     (tab === 0 ? block(0) : '') +
     '<p class="note">' +
     note +
     '</p>' +
-    (tab === 0 ? [1, 2, 3, 4].map(block).join('') : tab===2 ? '' : block(tab)) +
+    (tab === 0
+      ? [1, 2, 3, 4].map(block).join('')
+      : tab === 2
+        ? ''
+        : block(tab)) +
     '<p class="warn">' +
     caution +
     '</p>' +
@@ -527,7 +597,8 @@ function render(reveal = false) {
   list(reveal)
   toolbar()
   details()
-  if (ready) scene.show(enabled, chosen, isolated, mode === '3d')
+  if (ready)
+    scene.show(enabled, chosen, isolated, mode === '3d', study, sectionOpen)
 }
 function stop() {
   spinning = false
@@ -538,8 +609,89 @@ function enable(k) {
   else enabled.delete('skin')
   enabled.add(k)
 }
+function studyView(next) {
+  study = next
+  sectionOpen = true
+  mode = '3d'
+  isolated = false
+  stop()
+  enabled.clear()
+  enable('muscles')
+  enable('skeleton')
+  chosen = study === 'portrait' ? 'brain' : 'neck_muscles_r'
+  open = current().region
+  tab = 0
+  filter = 'regions'
+  $('search').value = ''
+  render(true)
+  if (ready) frameStudy()
+}
+function frameStudy() {
+  scene.fit(study === 'portrait' ? 'portrait' : null)
+  const zone = faceZone(chosen)
+  const turn =
+    zone === 0
+      ? sex === 'female'
+        ? 75
+        : 69
+      : Math.abs(zone) === 4
+        ? Math.sign(zone) * 66
+        : Math.abs(zone) === 3
+          ? Math.sign(zone) * 30
+          : 0
+  scene.rotate(study === 'portrait' ? turn : study === 'plate' ? 0 : 12)
+}
 function pick(key, fromMap = false) {
   stop()
+  const zone = faceZone(key)
+  if (zone) {
+    const keep = fromMap && study === 'portrait'
+    chosen = key
+    isolated = false
+    mode = '3d'
+    study = 'portrait'
+    if (!keep) sectionOpen = false
+    enabled.clear()
+    enable('muscles')
+    enable('skeleton')
+    filter = 'regions'
+    $('search').value = ''
+    open = 0
+    tab = 0
+    render(true)
+    if (ready && !keep) frameStudy()
+    return
+  }
+  const was = study
+  if (mode === '3d' && !isolated) {
+    if (
+      study === 'plate' &&
+      fromMap &&
+      /^(skull|eye_[lr]|mandible)$/.test(key)
+    ) {
+      studyView('portrait')
+      if (key !== 'skull') {
+        pick(key, true)
+        scene?.rotate(0)
+      }
+      return
+    }
+    if (
+      study === 'portrait' &&
+      fromMap &&
+      /^(skull|mandible|eye_[lr]|brain|brainstem|cerebellum|neck_muscles_[lr]|arteries_head|carotid_[lr]|veins_thorax)$/.test(
+        key,
+      )
+    ) {
+      chosen = key
+      open = current().region
+      filter = 'regions'
+      $('search').value = ''
+      tab = 0
+      return render(true)
+    }
+    if (!fromMap || study === 'portrait') study = 'layers'
+  }
   const changed = key !== chosen
   chosen = key
   const item = current()
@@ -566,7 +718,8 @@ function pick(key, fromMap = false) {
   )
     mode = '3d'
   render(true)
-  if (ready && (!fromMap || isolated)) scene.fit(isolated ? key : null)
+  if (ready && (!fromMap || isolated || was !== study))
+    scene.fit(isolated ? key : null, was === 'portrait' && study !== 'portrait')
 }
 function library() {
   const link = (url, text, desc) =>
@@ -593,6 +746,11 @@ function library() {
       'https://openstax.org/books/anatomy-and-physiology-2e/pages/preface',
       'OpenStax · Anatomy and Physiology 2e',
       t('Строение тела и функции систем.', 'Будова тіла й функції систем.'),
+    ) +
+    link(
+      'https://openstax.org/books/anatomy-and-physiology-2e/pages/11-3-axial-muscles-of-the-head-neck-and-back',
+      'OpenStax · 11.3',
+      t('Мышцы лица и шеи.', 'М’язи обличчя й шиї.'),
     ) +
     link(
       'https://www.iasp-pain.org/resources/terminology/',
@@ -667,8 +825,8 @@ function library() {
     ) +
     '<p>' +
     t(
-      'Суставы обозначены точками. Цвета, волокна и поверхность головы стилизованы. Иллюстрации областей и общая 2D-схема созданы с помощью ИИ и условны. Избранное сохраняется в этом браузере.',
-      'Суглоби позначені точками. Кольори, волокна й поверхня голови стилізовані. Ілюстрації ділянок і загальну 2D-схему створено за допомогою ШІ, вони умовні. Обране зберігається в цьому браузері.',
+      'В разделе «Голова · срез» видны оба полушария через боковые окна. Рельеф лица и поверхностные сосуды схематичны. Названия на выносных линиях соответствуют группам модели. Суставы обозначены точками. Цвета, волокна и поверхность головы стилизованы. Иллюстрации областей и общая 2D-схема созданы с помощью ИИ и условны. Избранное сохраняется в этом браузере.',
+      'У розділі «Голова · зріз» видно обидві півкулі крізь бічні вікна. Рельєф обличчя та поверхневі судини схематичні. Назви на виносних лініях відповідають групам моделі. Суглоби позначені точками. Кольори, волокна й поверхня голови стилізовані. Ілюстрації ділянок і загальну 2D-схему створено за допомогою ШІ, вони умовні. Обране зберігається в цьому браузері.',
     ) +
     '</p>'
   $('dialog').showModal()
@@ -705,7 +863,9 @@ async function load() {
           ) + 'px'
         tip.style.top = Math.max(4, e.clientY - b.top - 42) + 'px'
       },
-      (deg, xy) => {
+      (deg, xy, marks) => {
+        if (study === 'plate' && mode === '3d' && ready)
+          drawLabels($('callouts'), marks, recordMap(), lang, chosen)
         view = deg
         document
           .querySelectorAll('[data-view]')
@@ -718,6 +878,7 @@ async function load() {
           )
         const label = $('label')
         label.hidden =
+          study !== 'layers' ||
           !xy ||
           mode !== '3d' ||
           isolated ||
@@ -735,7 +896,7 @@ async function load() {
     )
     if (!(await scene.load(sex)) || gen !== serial) return
     ready = true
-    scene.rotate(12)
+    frameStudy()
   } catch (e) {
     if (gen !== serial) return
     failed = true
@@ -772,6 +933,8 @@ document.addEventListener('click', (e) => {
     $('list').scrollTop = 0
     return
   }
+  if (d.study) return studyView(d.study)
+  if (d.annotation) return pick(d.annotation, true)
   if (d.area) {
     const i = +d.area
     if (open === i) {
@@ -799,6 +962,7 @@ document.addEventListener('click', (e) => {
       'skin',
     ]
     if (mode === '2d') return pick(defaults[i], true)
+    if (i === 0) return studyView('portrait')
     return pick(defaults[i])
   }
   if (d.pick) return pick(d.pick)
@@ -812,6 +976,12 @@ document.addEventListener('click', (e) => {
     return
   }
   if (d.mode) {
+    if (study === 'portrait') {
+      chosen = 'neck_muscles_r'
+      open = 1
+      tab = 0
+    }
+    study = 'layers'
     mode = d.mode
     stop()
     isolated = false
@@ -820,6 +990,7 @@ document.addEventListener('click', (e) => {
     return
   }
   if (d.solo || d.toggle || d.preset) {
+    study = 'layers'
     stop()
     isolated = false
     const k = d.solo || d.toggle
@@ -870,6 +1041,20 @@ document.addEventListener('click', (e) => {
     return
   }
   switch (d.act) {
+    case 'cut':
+      sectionOpen = !sectionOpen
+      chosen = sectionOpen
+        ? 'brain'
+        : Math.abs(view) < 30 || Math.abs(view) > 132
+          ? 'frontalis'
+          : view < 0
+            ? 'masseter_r'
+            : 'masseter_l'
+      open = 0
+      tab = 0
+      stop()
+      render(true)
+      return
     case 'star':
       if (stars.has(chosen)) stars.delete(chosen)
       else stars.add(chosen)
@@ -883,6 +1068,10 @@ document.addEventListener('click', (e) => {
     case 'focus':
       mode = '3d'
       stop()
+      if (d.act === 'only' || study === 'portrait' || study === 'plate') {
+        study = 'layers'
+        if (!enabled.has(current().system)) enable(current().system)
+      }
       if (d.act === 'only') isolated = !isolated
       render()
       scene?.fit(d.act === 'focus' || isolated ? chosen : null)
@@ -898,6 +1087,7 @@ document.addEventListener('click', (e) => {
       toolbar()
       return
     case 'reset':
+      if (study !== 'layers') return studyView('plate')
       stop()
       isolated = false
       render()
@@ -912,6 +1102,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('dialog').open) {
     document.body.classList.remove('wide')
+    if (study !== 'layers') return studyView('plate')
     stop()
     isolated = false
     render()

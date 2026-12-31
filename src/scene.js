@@ -1,91 +1,15 @@
+import { landmark, faceZone } from './facial'
+import { projectLabels } from './plate'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { structuresFor, jointAnchor } from 'open-anatomy-3d'
 
-const palettes = {
-  skeleton: '#e8d2b8',
-  skin: '#cda698',
-  muscles: '#b3322c',
-  nerves: '#ffcd44',
-  joints: '#41e3ff',
-  organs: '#be5858',
-  vessels: '#ef3d58',
-}
-const colors = {
-  heart: '#d63841',
-  lung: '#ef8e98',
-  liver: '#8d3544',
-  kidney: '#ae3d47',
-  stomach: '#f89476',
-  colon: '#c76f4a',
-  small_intestine: '#ed9b76',
-  gallbladder: '#66ad7b',
-  pancreas: '#f1bc76',
-  spleen: '#9c456e',
-  brain: '#edb3a5',
-  trachea: '#88bcbe',
-  bronchi: '#90beb2',
-  bladder: '#edb483',
-  eye: '#c1ddf4',
-  teeth: '#fcf1d7',
-  chest_muscles: '#e05a4d',
-  abdominal_muscles: '#d9644e',
-  deltoid: '#df5446',
-  quadriceps: '#ca4843',
-  neck_muscles: '#cc5946',
-}
-function material(item) {
-  const base = item.key.replace(/_[lr]$/, '')
-  const color =
-    base.startsWith('vein') || base.startsWith('vena')
-      ? '#3777e8'
-      : colors[base] || palettes[item.system]
-  // Positions are real model coordinates in metres. Fibres are a decorative surface treatment.
-  const mat = new T.ShaderMaterial({
-    uniforms: {
-      fade: { value: 1 },
-      absPanel: { value: +(base === 'abdominal_muscles') },
-      pigment: { value: new T.Color(color) },
-      chosen: { value: 0 },
-      muscle: { value: +(item.system === 'muscles') },
-      crosswise: { value: +/chest|intercostal|gluteal/.test(base) },
-      joint: { value: +(item.system === 'joints') },
-    },
-    vertexShader: `varying vec3 n,p,v;
-      void main(){p=(modelMatrix*vec4(position,1.)).xyz;n=normalMatrix*normal;vec4 mv=modelViewMatrix*vec4(position,1.);v=mv.xyz;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: `varying vec3 n,p,v;
-    uniform vec3 pigment;uniform float fade,absPanel,chosen,muscle,crosswise,joint;
-    void main(){
-      vec3 N=normalize(n);vec3 L=normalize(vec3(-.55,.84,.7));
-      float diffuse=max(0.,dot(N,L)*.68+.32);
-      float side=max(0.,dot(N,normalize(vec3(1.,.2,.42))));
-      float rim=pow(1.-abs(N.z),2.4);
-      float spec=pow(max(0.,dot(N,normalize(L+vec3(0.,0.,1.)))),26.);
-      vec3 c=mix(pigment,vec3(1.,.384,.024),chosen);
-      if(muscle>.5){
-        float strand=mix(p.x+.36*p.z+.006*sin(34.*p.y+8.*p.x),p.y-.33*abs(p.x)+.25*p.z,crosswise);
-        float f=strand*2150.;
-        float detail=1.-smoothstep(1.,5.,fwidth(f));
-        c*=1.+.14*sin(f)*detail+.056*sin(f*.41);
-        if(absPanel>.5){
-          float a=1.-smoothstep(.055,.092,abs(p.x));
-          float bands=pow(.5+.5*cos((p.y+.14*abs(p.x))*96.),6.);
-          c*=1.-.34*a*bands;
-        }
-        float tendon=smoothstep(.75,.98,abs(N.y));
-        c=mix(c,vec3(.92,.65,.48),tendon*.36);
-      }
-      vec3 lit=c*(vec3(.18,.11,.12)+diffuse*vec3(.98,.9,.82)+side*vec3(.2,.22,.31));
-      lit+=spec*vec3(.18,.13,.12)+rim*vec3(.17,.255,.58)+pow(max(0.,N.y),6.)*.085;
-      lit+=chosen*vec3(.36,.088,.005)+joint*vec3(.04,.32,.42);
-      gl_FragColor=vec4(lit,fade<.99?fade*(.42+rim*1.7):1.);
-      #include <colorspace_fragment>
-    }`,
-  })
-  return mat
-}
+import { material } from './render'
+import { lightMaps, refine, pose } from './surface'
+import { portrait, clipped } from './portrait'
+
 const V = T.Vector3
 export function viewer(canvas, select, hover, angle) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
@@ -103,6 +27,10 @@ export function viewer(canvas, select, hover, angle) {
     ball = new T.SphereGeometry(1, 28, 18)
   let isolating = false,
     head,
+    features = [],
+    female = false,
+    special = '',
+    autoFrame = true,
     ghost,
     map = new Map(),
     generation = 0,
@@ -128,9 +56,11 @@ export function viewer(canvas, select, hover, angle) {
       renderer.render(scene, camera)
       const obj = map.get(selection)
       const c = obj?.userData.center.clone().project(camera)
+      const deg = Math.round((controls.getAzimuthalAngle() * 180) / Math.PI)
       angle(
-        Math.round((controls.getAzimuthalAngle() * 180) / Math.PI),
+        deg,
         obj?.visible && c ? [(1 + c.x) * 50, (1 - c.y) * 50] : null,
+        special === 'plate' ? projectLabels(map, camera, deg) : [],
       )
     })
   }
@@ -140,7 +70,16 @@ export function viewer(canvas, select, hover, angle) {
     if (!w || !h) return
     renderer.setSize(w, h, false)
     const dim = full?.getSize(new V()) || new V(0.7, 1.75, 0.4)
-    camera.top = Math.max(dim.y * 0.555, (dim.x * 0.6 * h) / w)
+    const reach =
+      special === 'plate'
+        ? Math.max(0.53, w < 430 ? 0.865 : 0.81)
+        : Math.max(dim.x * 0.6, 0.425)
+    camera.top = Math.max(dim.y * 0.545, (reach * h) / w)
+    if (special === 'portrait' && autoFrame)
+      camera.zoom = Math.min(
+        camera.top / (female ? 0.146 : 0.162),
+        (camera.top * w) / h / (female ? 0.119 : 0.135),
+      )
     camera.bottom = -camera.top
     camera.right = (camera.top * w) / h
     camera.left = -camera.right
@@ -162,20 +101,28 @@ export function viewer(canvas, select, hover, angle) {
     draw()
   }
   function fit(id, reset = false) {
+    autoFrame = id === 'portrait' || !id
     const b = map.get(id)?.userData.box || full
     if (!b) return
     const d = b.getSize(new V()),
       center = b.getCenter(new V())
+    if (id === 'portrait')
+      center.set(0, full.max.y - (female ? 0.129 : 0.145), female ? 0 : -0.008)
     camera.position.sub(controls.target).add(center)
     controls.target.copy(center)
     zoom(
-      b === full
-        ? 1
-        : Math.min(
-            14,
-            (1.36 * camera.top) / d.y,
-            (1.36 * camera.right) / Math.max(d.x, d.z),
-          ),
+      id === 'portrait'
+        ? Math.min(
+            camera.top / (female ? 0.146 : 0.162),
+            camera.right / (female ? 0.119 : 0.135),
+          )
+        : b === full
+          ? 1
+          : Math.min(
+              14,
+              (1.36 * camera.top) / d.y,
+              (1.36 * camera.right) / Math.max(d.x, d.z),
+            ),
     )
     if (reset) rotate(0)
     controls.update()
@@ -191,6 +138,7 @@ export function viewer(canvas, select, hover, angle) {
   }
   async function load(sex) {
     const tag = ++generation
+    const lighting = lightMaps(sex).catch(() => new Map())
     const packed = document.getElementById('glb-' + sex)
     const { scene: root } = packed
       ? await loader.parseAsync(
@@ -199,10 +147,12 @@ export function viewer(canvas, select, hover, angle) {
           '',
         )
       : await loader.loadAsync('/models/anatomy-' + sex + '.glb')
+    const shade = await lighting
     if (tag !== generation) {
       dispose(root)
       return false
     }
+    female = sex === 'female'
     const byName = new Map(),
       next = new Map()
     root.traverse((o) => {
@@ -240,8 +190,21 @@ export function viewer(canvas, select, hover, angle) {
       }
       // Place the left gland on the anatomical left. Both source centres are right of midline.
       if (item.key === 'breast_l' && o.position.x < 0) o.position.x = 0.059
-      o.material = material(item)
+      const data = shade.get(o.name)
+      if (data && data.length === o.geometry.attributes.position.count) {
+        o.geometry.setAttribute(
+          'shade',
+          new T.Uint8BufferAttribute(data, 1, true),
+        )
+      }
+      if (
+        /^(brain$|cerebellum$|deltoid_|chest_muscles_|upper_arm_muscles_|quadriceps_|hamstrings_|gluteal_|abdominal_muscles$|calf_|shin_muscles_)/.test(
+          item.key,
+        )
+      )
+        refine(o, 1, item.key === 'brain' ? 0.87 : 0.46)
       const box = new T.Box3().setFromObject(o)
+      o.material = material(item, female, box, !!o.geometry.attributes.shade)
       o.userData = { ...item, box, center: box.getCenter(new V()) }
       next.set(item.key, o)
     }
@@ -260,46 +223,51 @@ export function viewer(canvas, select, hover, angle) {
       fragmentShader: `varying vec3 n;void main(){float e=1.-abs(normalize(n).z);gl_FragColor=vec4(.20,.48,1.,.055+.36*e*e);}`,
     })
     skin.parent.add(ghost)
-    head = skin.clone()
-    head.geometry = skin.geometry.clone()
-    const idx = head.geometry.index.array,
-      take = [],
-      pos = head.geometry.attributes.position
-    for (let i = 0; i < idx.length; i += 3) {
-      const y = pos.getY(idx[i]) * skin.scale.y + skin.position.y
-      if (y > full.max.y * 0.864) take.push(idx[i], idx[i + 1], idx[i + 2])
-    }
-    head.geometry.setIndex(take)
-    if (sex === 'female') {
-      head.scale.multiplyScalar(1.035)
-      head.position.y -= (full.max.y * 0.934 - skin.position.y) * 0.035
-    }
-    head.material = material({ system: 'muscles', key: 'face' })
-    head.material.uniforms.pigment.value.set('#c96854')
-    head.userData = { key: 'skull', system: 'skeleton' }
-    skin.parent.add(head)
+    const portraitModel = portrait(skin, female)
+    head = portraitModel.face
+    features = portraitModel.parts
     map = next
     lastPick = null
     size()
     fit(null, true)
     return true
   }
-  function show(enabled, key, only, chosen) {
+  function show(enabled, key, only, chosen, preset = '', section = true) {
+    special = preset
+    const cut = special === 'portrait',
+      plate = special === 'plate'
+    const composite =
+      (cut ||
+        plate ||
+        (!['skull', 'teeth', 'mandible'].includes(key) &&
+          enabled.has('muscles') &&
+          !['skin', 'organs', 'vessels', 'nerves'].some((i) =>
+            enabled.has(i),
+          ))) &&
+      !only
     mode = chosen
     selection = key
     isolating = only
-    if (head)
-      head.visible =
-        key !== 'skull' &&
-        key !== 'teeth' &&
-        key !== 'mandible' &&
-        !only &&
-        enabled.has('muscles') &&
-        !enabled.has('skin') &&
-        !enabled.has('organs') &&
-        !enabled.has('nerves') &&
-        !enabled.has('vessels')
-    const interior = ['organs', 'vessels', 'nerves'].some((i) => enabled.has(i))
+    if (head) {
+      head.visible = composite
+      head.material.uniforms.windowOpen.value = +(cut && section)
+      head.material.uniforms.zone.value = faceZone(key)
+      for (const o of features) {
+        const external =
+          enabled.has('skin') &&
+          (!only || key === 'skin') &&
+          (o.material.defines.IRIS || o.material.defines.PINNA)
+        o.visible =
+          !!external ||
+          (composite && ((cut && section) || !o.userData.sectionOnly))
+        o.material.uniforms.chosen.value =
+          o.userData.key === key && key !== 'brain' ? 0.26 : 0
+      }
+    }
+    const interior =
+      !cut &&
+      !plate &&
+      ['organs', 'vessels', 'nerves'].some((i) => enabled.has(i))
     if (ghost)
       ghost.visible =
         !only &&
@@ -310,8 +278,27 @@ export function viewer(canvas, select, hover, angle) {
     for (const [id, o] of map) {
       const sel = id === key,
         marker = o.userData.system === 'joints'
+      pose(
+        o,
+        female,
+        !only && enabled.has('muscles') && !interior && !enabled.has('skin'),
+      )
       o.visible = only ? sel : enabled.has(o.userData.system)
-      o.material.uniforms.chosen.value = +(sel && !only && id !== 'skin')
+      if (composite && ['skull', 'teeth', 'mandible'].includes(id))
+        o.visible = false
+      if (cut && section && /^(brain|brainstem|cerebellum)$/.test(id))
+        o.visible = true
+      o.material.uniforms.ambient.value = only ? 0.34 : 1
+      o.material.uniforms.chosen.value =
+        sel && !only && id !== 'skin'
+          ? cut
+            ? id === 'brain'
+              ? 0
+              : 0.34
+            : plate
+              ? 0.66
+              : 1
+          : 0
       const translucent =
         !only &&
         !sel &&
@@ -323,7 +310,7 @@ export function viewer(canvas, select, hover, angle) {
       // Draw a selected object over occluding layers, preserving the object's own depth.
       o.renderOrder = sel ? 3 : marker ? 2 : 0
       o.onBeforeRender =
-        sel && !id.startsWith('neck_muscles')
+        sel && !cut && !plate && !id.startsWith('neck_muscles')
           ? () => renderer.clearDepth()
           : () => {}
       o.material.depthTest = !marker || sel
@@ -351,10 +338,23 @@ export function viewer(canvas, select, hover, angle) {
     }
     const objects = ray
       .intersectObjects(
-        [...map.values(), head].filter((m) => m?.visible),
+        [...map.values(), head, ...features].filter((m) => m?.visible),
         false,
       )
-      .map((h) => h.object)
+      .filter(
+        (h) =>
+          !h.object.material.defines.LINING &&
+          (h.object !== head ||
+            !clipped(h.point, female, head.material.uniforms.windowOpen.value)),
+      )
+      .map((h) =>
+        h.object === head
+          ? {
+              material: head.material,
+              userData: { system: 'muscles', key: landmark(h.point, female) },
+            }
+          : h.object,
+      )
     const keys = [
       ...new Set(
         objects
@@ -414,13 +414,19 @@ export function viewer(canvas, select, hover, angle) {
     lastPick = { ...d, t: performance.now() }
     select(keys[same ? (keys.indexOf(selection) + 1) % keys.length : 0])
   })
+  controls.addEventListener('start', () => {
+    autoFrame = false
+  })
   controls.addEventListener('change', draw)
   return {
     load,
     show,
     fit,
     rotate,
-    zoomBy: (f) => zoom(camera.zoom * f),
+    zoomBy: (f) => {
+      autoFrame = false
+      zoom(camera.zoom * f)
+    },
     spin: (on) => {
       spin = on
       controls.autoRotate = on

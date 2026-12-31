@@ -890,5 +890,215 @@ dialog p {
   }
 }
 
-.meaning{padding:15px;border:1px solid #6952af;border-radius:14px;background:linear-gradient(135deg,#201944,#0a1630);margin:10px 0}
-.meaning small{color:#c2afff;font-weight:750}.meaning h3{font-size:17px;margin:5px 0}.meaning h4{margin:14px 0 3px;color:#dacdff}.meaning a{color:#84d4ff;font-weight:700;display:inline-block;margin-top:9px}.meaning .limit{font-size:12px;color:#ffd59e}.tabs{flex-wrap:wrap}.tabs button{font-size:11px;min-height:34px}
+.meaning {
+  padding: 15px;
+  border: 1px solid #6952af;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #201944, #0a1630);
+  margin: 10px 0;
+}
+.meaning small {
+  color: #c2afff;
+  font-weight: 750;
+}
+.meaning h3 {
+  font-size: 17px;
+  margin: 5px 0;
+}
+.meaning h4 {
+  margin: 14px 0 3px;
+  color: #dacdff;
+}
+.meaning a {
+  color: #84d4ff;
+  font-weight: 700;
+  display: inline-block;
+  margin-top: 9px;
+}
+.meaning .limit {
+  font-size: 12px;
+  color: #ffd59e;
+}
+.tabs {
+  flex-wrap: wrap;
+}
+.tabs button {
+  font-size: 11px;
+  min-height: 34px;
+}
+
+/* Study switch, anatomy plate and bilateral cranial windows */
+.viewer {
+  container-type: inline-size;
+}
+#studies {
+  position: absolute;
+  z-index: 3;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  gap: 3px;
+}
+#studies button {
+  padding: 6px 12px;
+  font-size: 12px;
+  gap: 6px;
+}
+[data-study='layers'] #layers {
+  top: 54px;
+}
+[data-study='layers'] #views {
+  top: 350px;
+}
+[data-study='layers'] #stage {
+  top: 45px;
+}
+[data-study='plate'] #stage,
+[data-study='portrait'] #stage {
+  inset: 49px 0 92px;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 45%, #1b44894a, transparent 69%);
+}
+[data-study='portrait'] #stage {
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    #22417d90,
+    #06132c99 61%,
+    #040e2280
+  );
+  border: 1px solid #243655;
+}
+.viewer:is([data-study='plate'], [data-study='portrait']) #views {
+  flex-direction: row;
+  inset: auto auto 48px 50%;
+  transform: translateX(-50%);
+  padding: 2px;
+}
+.viewer:is([data-study='plate'], [data-study='portrait']) #views button {
+  padding: 6px 13px;
+  white-space: nowrap;
+}
+.viewer:is([data-study='plate'], [data-study='portrait']) #tools {
+  transform: translateX(-50%);
+}
+#callouts,
+#callouts svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#callouts path {
+  fill: none;
+  stroke-width: 1;
+  stroke-opacity: 0.8;
+}
+#callouts circle {
+  stroke: #06132c;
+  stroke-width: 1;
+}
+#callouts button {
+  position: absolute;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  font-size: clamp(11px, 2.1cqw, 14px);
+  font-weight: 650;
+  padding: 5px 7px;
+  line-height: 1.32;
+  color: #dce9ff;
+  text-shadow: 0 1px 2px #030c20;
+  text-wrap: balance;
+}
+#callouts .on {
+  color: #ffd899;
+  border-color: #f6ba643b;
+  background: #7d431a38;
+}
+#callouts button:hover {
+  color: white;
+  background: #244678;
+}
+#callouts .left {
+  left: 0;
+  text-align: right;
+  justify-content: flex-end;
+}
+#callouts .right {
+  right: 0;
+  text-align: left;
+  justify-content: flex-start;
+}
+@container (max-width:460px) {
+  #studies button {
+    font-size: 11px;
+    gap: 4px;
+    padding: 6px;
+  }
+  #callouts button {
+    font-size: 10px;
+    line-height: 1.17;
+    padding: 5px 2px;
+    overflow-wrap: anywhere;
+  }
+  .viewer:is([data-study='plate'], [data-study='portrait']) #views button {
+    padding: 5px 9px;
+  }
+}
+@container (max-width:345px) {
+  #studies button svg {
+    display: none;
+  }
+  #callouts button {
+    font-size: 9px;
+  }
+}
+@media (min-width: 1600px) {
+  [data-study='layers'] #views {
+    top: 375px;
+  }
+}
+@media (max-width: 740px) {
+  [data-study='layers'] #views {
+    top: 302px;
+  }
+  [data-study='layers'] #layers {
+    top: 47px;
+  }
+  [data-study='plate'] #stage,
+  [data-study='portrait'] #stage {
+    inset: 43px 0 86px;
+  }
+}
+@media (max-height: 650px) and (min-width: 1021px) {
+  [data-study='layers'] #views {
+    top: auto;
+    bottom: 3px;
+    left: 4px;
+    gap: 0;
+  }
+  [data-study='layers'] #views button {
+    padding: 3px;
+  }
+}
+#section {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+}
+#section button {
+  border-color: #405987;
+  background: #05132be8;
+  color: #d8e8ff;
+}
+#section button:hover {
+  background: #1e4381;
+}
+@container (max-width:460px) {
+  #section button {
+    font-size: 10px;
+    padding: 5px;
+  }
+}
