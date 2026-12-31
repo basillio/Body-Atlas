@@ -31,9 +31,62 @@ const host =
     : '0.0.0.0'
 const dir = resolve(env.DATA_DIR || './data')
 const dist = fileURLToPath(new URL('./dist', import.meta.url))
-if (dir === dist || dir.startsWith(dist + sep))
+const connection = env.DATABASE_URL?.trim()
+const importing = env.IMPORT_SQLITE === '1'
+if (railway && env.DATABASE_URL !== undefined && !connection)
+  throw Error('DATABASE_URL is empty. Check the Railway reference.')
+if (importing && !connection)
+  throw Error('IMPORT_SQLITE=1 requires DATABASE_URL')
+if ((!connection || importing) && (dir === dist || dir.startsWith(dist + sep)))
   throw Error('DATA_DIR must be outside dist')
+let storage
+if (connection) {
+  const { postgres } = await import('./backend/postgres.js')
+  try {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        storage = await postgres(
+          connection,
+          importing ? resolve(dir, 'atlas.sqlite') : null,
+        )
+        break
+      } catch (err) {
+        if (
+          attempt >= 4 ||
+          ![
+            'ECONNREFUSED',
+            'ECONNRESET',
+            'ETIMEDOUT',
+            'EAI_AGAIN',
+            'ENOTFOUND',
+            '57P03',
+          ].includes(err.code)
+        )
+          throw err
+        console.warn(
+          '[storage] Waiting for PostgreSQL, retry ' + attempt + '/3',
+        )
+        await new Promise((done) => setTimeout(done, attempt * 1200))
+      }
+    }
+    console.log('[storage] PostgreSQL ready')
+  } catch (error) {
+    // No connection strings, host names, query values or credentials in deployment logs.
+    const code = /^[A-Z0-9_]{3,38}$/.test(error.code || '')
+      ? error.code
+      : 'CONFIG'
+    console.error(
+      '[storage] PostgreSQL startup failed (' +
+        code +
+        '). Check DATABASE_URL, availability and import settings. No SQLite fallback.',
+    )
+    process.exit(1)
+  }
+} else {
+  console.log('[storage] Using SQLite')
+}
 const { app, close } = createApp({
+  storage,
   origin: url.origin,
   dist,
   dir,
@@ -48,8 +101,8 @@ const server = app.listen(port, host, () => {
 })
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, () =>
-    server.close(() => {
-      close()
+    server.close(async () => {
+      await close()
       process.exit(0)
     }),
   )

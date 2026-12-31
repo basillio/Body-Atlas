@@ -8,6 +8,7 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist node_modules\google-auth-library goto install
+if not exist node_modules\pg goto install
 if exist node_modules\vite goto build
 :install
 call npm ci --no-audit --no-fund

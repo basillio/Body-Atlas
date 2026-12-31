@@ -13,5 +13,8 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY server.js ./
 COPY backend ./backend
 COPY --from=build /app/dist ./dist
+# The mount is attached at runtime. Only the storage initializer runs as root.
+# It switches to node (1000:1000) before opening SQLite or starting HTTP.
+USER 0:0
 EXPOSE 3000
 CMD ["node","backend/entrypoint.js"]

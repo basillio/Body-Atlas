@@ -1,3 +1,5 @@
+import { freshDatabase } from './pg-fixture.mjs'
+import { postgres } from '../backend/postgres.js'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
@@ -29,6 +31,8 @@ test('All structures have bilingual self-care references', () => {
 
 async function environment(t, provider = null, hosted = false) {
   const dir = mkdtempSync(join(tmpdir(), 'atlas-check-'))
+  const pg =
+    process.env.ATLAS_TEST_ENGINE === 'postgres' ? await freshDatabase() : null
   let server, app, origin
   const launch = async () => {
     // Get an ephemeral local port. All test traffic stays on loopback.
@@ -37,6 +41,7 @@ async function environment(t, provider = null, hosted = false) {
     await once(server, 'listening')
     origin = 'http://127.0.0.1:' + server.address().port
     app = createApp({
+      storage: pg ? await postgres(pg.url) : undefined,
       dir,
       origin: hosted ? 'https://atlas.example.test' : origin,
       dist: dir,
@@ -55,10 +60,11 @@ async function environment(t, provider = null, hosted = false) {
   }
   const close = async () => {
     await new Promise((done) => server.close(done))
-    app.close()
+    await app?.close()
   }
   t.after(async () => {
     await close()
+    if (pg) await pg.close()
     rmSync(dir, { recursive: true, force: true })
   })
   await launch()
@@ -94,6 +100,7 @@ async function environment(t, provider = null, hosted = false) {
   return {
     makeClient,
     dir,
+    pg,
     restart: async () => {
       await close()
       await launch()
@@ -240,6 +247,10 @@ test('Local guest journals survive restarts and stay separate from each other an
   await a('/api/delete', { confirm: true })
   await a('/api/me')
   assert.equal((await first('list', all)).total, 1)
+  if (env.pg) {
+    assert.equal(await env.pg.countProfileNotes(), 0)
+    return
+  }
   const db = new DatabaseSync(join(env.dir, 'atlas.sqlite'), { readOnly: true })
   assert.equal(
     db

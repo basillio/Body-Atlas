@@ -7,7 +7,8 @@ import { promisify } from 'node:util'
 
 const derive = promisify(scrypt)
 export const random = () => randomBytes(32).toString('base64url')
-const digest = (value) => createHash('sha256').update(value).digest('base64url')
+export const digest = (value) =>
+  createHash('sha256').update(value).digest('base64url')
 export const lifetime = 7 * 24 * 3600
 const algorithm = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }
 

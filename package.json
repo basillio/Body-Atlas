@@ -2,10 +2,11 @@
   "dependencies": {
     "cookie": "1.1.1",
     "express": "^4.22.3",
-    "google-auth-library": "11.4.1"
+    "google-auth-library": "11.4.1",
+    "pg": "8.23.1"
   },
   "name": "body-atlas",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "type": "module",
   "scripts": {
     "dev": "npm run build && npm start",
@@ -16,7 +17,9 @@
     "test:journal": "node test/journal.mjs",
     "offline": "npm run build && node scripts/offline.mjs",
     "dev:ui": "vite",
-    "test:accounts": "node --test test/accounts.mjs"
+    "test:accounts": "node --test test/accounts.mjs",
+    "test:volume": "node --test test/volume.mjs",
+    "test:postgres": "node --test test/postgres.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
