@@ -1,4 +1,4 @@
-Body Atlas 3D · 3.2
+Body Atlas 3D · 4.1
 Rendering adaptations include per-vertex visibility, mesh smoothing, a relaxed arm pose, cranial windows, stylised facial zones, eye and neck overlays, a pinna adapted from the MakeHuman ear, stylised materials, joint markers, head surface, female lateral thigh and breast placement corrections, Russian and Ukrainian catalog translations.
 https://creativecommons.org/licenses/by/4.0/
 public/ATTRIBUTION.md
@@ -245,3 +245,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
+
+## Body Atlas 4.0 adaptations
+
+The distributed male GLB has a smoothed lower torso and a neutral region marker replacing the reproductive group. The female GLB has runtime thigh and breast placement adjustments. Both clinical views use stylised materials and lighting, relaxed poses and optional facial overlays. The separate articulated sports characters have original parametric meshes and procedural motion. Character textures, 2D figures and region illustrations are AI-generated educational artwork.

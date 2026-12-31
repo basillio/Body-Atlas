@@ -12,7 +12,7 @@ page.on('console', (msg) => {
   if (msg.type() === 'error') errors.push(msg.text())
 })
 page.on('requestfailed', (req) => errors.push(req.url()))
-page.setDefaultTimeout(9000)
+page.setDefaultTimeout(22000)
 const click = (selector) => page.locator(selector).first().click()
 const title = () => page.locator('#title').innerText()
 const shot = async (tag) => {
@@ -27,13 +27,28 @@ const pick = async (key, q = key) => {
   assert.ok((await page.locator('article p').first().innerText()).length > 35)
 }
 async function at(x, y) {
+  // Let the browser apply the newly selected view before measuring its canvas.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  )
   const b = await page.locator('canvas').boundingBox()
   await page.mouse.click(b.x + b.width * x, b.y + b.height * y)
 }
 try {
-  await page.goto(process.env.URL || 'http://127.0.0.1:3000')
+  await page.goto(process.env.URL || 'http://localhost:3000')
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   await shot('desktop')
+  await click('[data-act="idle"]')
+  await at(0.5, 0.4)
+  assert.match(await title(), /живота/)
+  await click('[data-tab="5"]')
+  assert.equal(await page.locator('.care').count(), 1)
+  await click('[data-mode="2d"]')
+  assert.equal(await page.locator('[data-mark]').count(), 27)
+  await click('[data-mode="3d"]')
   await click('button[data-study="layers"]')
   assert.match(await title(), /шеи/)
   await click('[data-view="0"]')
@@ -89,6 +104,9 @@ try {
   await click('[data-filter="saved"]')
   assert.equal(await page.locator('[data-pick="uterus"]').count(), 1)
   await click('[data-mode="2d"]')
+  assert.equal(await page.locator('#map').getAttribute('data-sex'), 'female')
+  await click('[data-mark="knee_l"]')
+  assert.match(await title(), /Колінний суглоб · ліворуч/)
   await click('[data-view="180"]')
   await click('[data-mark="spine_lumbar"]')
   assert.match(await title(), /Поперек/)

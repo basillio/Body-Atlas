@@ -1,0 +1,442 @@
+#wideObservation,
+nav .shortTitle {
+  display: none;
+}
+.wide #wideObservation {
+  display: flex;
+  position: absolute;
+  left: 12px;
+  bottom: 14px;
+  z-index: 5;
+}
+.details > [data-journal],
+.wide #wideObservation,
+#accountBody .profileJournal {
+  background: linear-gradient(117deg, #153d5a, #122b55);
+  color: #9cebf4;
+  border: 1px solid #276285;
+  padding: 8px 12px;
+}
+.details > [data-journal] {
+  width: 100%;
+  margin: -3px 0 11px;
+  flex-shrink: 0;
+}
+.details > [data-journal]:hover,
+.wide #wideObservation:hover,
+#accountBody .profileJournal:hover {
+  background: #1e526d;
+  color: white;
+}
+#accountBody .profileJournal {
+  width: 100%;
+  margin-bottom: 16px;
+}
+.registrationNote {
+  color: #a8edf4;
+  background: #17345a;
+  border-radius: 10px;
+  padding: 12px;
+  line-height: 1.6;
+}
+#journal {
+  padding: 22px;
+  width: min(520px, 96vw);
+  max-height: min(94dvh, 860px);
+  border-color: #304e77;
+  background: linear-gradient(160deg, #0e2043, #08132c 56%, #071228);
+  box-shadow: 0 16px 120px #0104109c;
+  overscroll-behavior: contain;
+}
+#journal .jHeader,
+.jBar,
+.jSplit,
+.jButtons,
+.jRowTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+#journal .jHeader {
+  margin-bottom: 16px;
+}
+#journal h2 {
+  font-size: 22px;
+  outline: 0;
+}
+#journal small {
+  font-size: 12px;
+  color: #afc0df;
+  margin-top: 3px;
+}
+#journal button {
+  border: 1px solid #294370;
+  background: #122645;
+  min-height: 36px;
+  color: #d3e3ff;
+}
+#journal button:hover {
+  background: #1d416e;
+  color: #fff;
+}
+#journal .mini {
+  padding: 8px;
+  min-width: 36px;
+}
+#journal .jPrimary {
+  color: #fff;
+  border-color: #617cff;
+  background: linear-gradient(115deg, #594af1, #2153d6);
+  padding-inline: 16px;
+}
+#journal .jPrimary:hover {
+  background: #4e60f8;
+}
+#journal button.jDelete,
+#journal button[data-j='remove']:hover {
+  background: #63263d;
+  color: #ffcad5;
+  border-color: #a84566;
+}
+#journal .jButtons {
+  padding-top: 5px;
+}
+#journal form .jButtons button.jPrimary {
+  flex: 1;
+}
+#observationForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+#journal .jPlace {
+  border: 1px solid #335587;
+  background: #0b1b38;
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 12px;
+  padding: 8px 13px 8px 8px;
+  border-radius: 14px;
+}
+#journal .jPlace:focus-within,
+#journal .jPlace:hover {
+  border-color: #52beee;
+}
+#journal .jPlace > svg {
+  margin-left: auto;
+  color: #9ac1f3;
+}
+#journal #jPicture {
+  display: flex;
+  flex: 0 0 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #08102a;
+  justify-content: center;
+}
+#journal #jPicture .thumb {
+  height: 52px;
+  width: 64px;
+}
+#journal .jPlace small {
+  margin: 0 0 3px;
+  color: #69dbe7;
+}
+#journal #jLocation {
+  color: #f0f5ff;
+  font-size: 16px;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+#journal #jKey {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+}
+#journal label,
+#journal .jSplit b {
+  font-size: 13px;
+  font-weight: 650;
+  color: #d8e5ff;
+  min-width: 0;
+}
+#journal input,
+#journal select,
+#journal textarea {
+  appearance: auto;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 39px;
+  margin: 6px 0 0;
+  outline: none;
+  border: 1px solid #2c456f;
+  border-radius: 9px;
+  color: #f0f5ff;
+  background: #06122b;
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 10px;
+  font-weight: 500;
+}
+#journal input:focus,
+#journal select:focus,
+#journal textarea:focus {
+  border-color: #68c9ff;
+  box-shadow: 0 0 0 3px #3d8bff26;
+}
+#journal textarea {
+  resize: vertical;
+  min-height: 66px;
+  max-height: 26dvh;
+  line-height: 1.55;
+  height: 74px;
+}
+#journal textarea::placeholder {
+  color: #889bbe;
+}
+#journal .jPair {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+.jPair label {
+  flex: 1;
+}
+#journal .jFilters label:first-child {
+  flex: 1.38;
+}
+#journal #jValue {
+  color: #7fe5ec;
+  font-size: 12px;
+  font-weight: 650;
+}
+.jScale {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0 4px;
+}
+#journal .jScale button {
+  padding: 0;
+  min-width: 0;
+  font-size: 13px;
+  border-radius: 8px;
+  min-height: 35px;
+}
+#journal .jScale button[aria-pressed='true'] {
+  border-color: #8eeaff;
+  background: #76dbe8;
+  color: #002440;
+  box-shadow: 0 0 15px #64cdea25;
+}
+#journal .jLimits,
+.jRecord time,
+#journal .jPrivacy {
+  font-size: 12px;
+  color: #a6b9d9;
+  font-weight: 500;
+}
+#journal .jPrivacy {
+  margin: 0;
+  line-height: 1.55;
+}
+#journal #jCount {
+  margin: 0;
+  font-weight: 500;
+}
+#journal [aria-busy='true'],
+#journal[aria-busy='true'] form {
+  pointer-events: none;
+  opacity: 0.65;
+}
+#journal .jNotice,
+#journal #jError {
+  padding: 10px 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+  font-size: 13px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  line-height: 1.5;
+  color: #85eede;
+  background: #0e3c47;
+}
+#journal #jError {
+  background: #55233a;
+  color: #ffd5e3;
+}
+.jBar {
+  margin: 0 0 13px;
+}
+#jTotal {
+  color: #98d4ff;
+  font-size: 13px;
+}
+#journal .jQuick {
+  gap: 5px;
+  justify-content: flex-start;
+  margin: 9px 0 14px;
+}
+#journal .jQuick button {
+  font-size: 11px;
+  padding: 5px 8px;
+  min-height: 32px;
+  gap: 5px;
+}
+#journal .jQuick [data-j='reset'] {
+  margin-left: auto;
+  background: none;
+  border-color: transparent;
+  color: #9bd4ff;
+}
+.jRecord {
+  background: #091931;
+  border: 1px solid #263f63;
+  border-radius: 13px;
+  padding: 14px;
+  margin: 0 0 11px;
+}
+.jRecord strong {
+  font-size: 16px;
+  margin: 6px 0 3px;
+  line-height: 1.42;
+}
+#journal .jRecord small {
+  margin: 0;
+}
+#journal .jBadge {
+  white-space: nowrap;
+  background: #113e50;
+  color: #94f1f4;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+#journal .jKindText {
+  font-size: 13px;
+  color: #b7d5ff;
+}
+#journal .jNoteText {
+  white-space: pre-wrap;
+  line-height: 1.56;
+  font-size: 14px;
+  margin: 10px 0 0;
+  color: #edf2ff;
+}
+.jRowTools {
+  margin-top: 11px;
+}
+#journal .jRowTools button {
+  min-height: 32px;
+  padding: 6px 9px;
+}
+.jRowTools button:first-child {
+  margin-right: auto;
+}
+#journal .jEmpty {
+  text-align: center;
+  padding: 25px 10px 13px;
+  color: #b2c7ea;
+  border-top: 1px solid #203456;
+}
+#journal .jEmpty svg {
+  color: #76dbe8;
+}
+#journal .jEmpty p {
+  line-height: 1.6;
+  max-width: 320px;
+  margin: 12px auto 0;
+}
+@media (max-width: 1350px) {
+  header nav {
+    gap: 6px;
+  }
+  header nav button {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 1021px) and (max-width: 1140px) {
+  header nav button {
+    padding-inline: 7px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  header .end {
+    gap: 6px;
+  }
+  header #sex button,
+  header #lang button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 550px) {
+  nav [data-journal] span:not(.shortTitle),
+  nav [data-library] span {
+    display: none;
+  }
+  nav .shortTitle {
+    display: inline;
+  }
+  header nav button {
+    padding-inline: 4px;
+  }
+  header nav [data-library] {
+    flex: 0 0 36px;
+  }
+  #journal {
+    padding: 15px;
+    max-height: 95dvh;
+  }
+  #journal h2 {
+    font-size: 19px;
+  }
+  #journal input,
+  #journal textarea,
+  #journal select {
+    font-size: 16px;
+    padding-inline: 6px;
+  }
+  #journal .jPair {
+    gap: 8px;
+  }
+  .jScale {
+    gap: 3px;
+  }
+  #journal .jScale button {
+    font-size: 12px;
+    min-height: 34px;
+  }
+  #journal .jFilters label:first-child {
+    flex: 1.1;
+  }
+  #journal .jQuick {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  #journal .jQuick button {
+    padding: 4px 6px;
+  }
+  .wide #wideObservation {
+    bottom: 96px;
+  }
+}
+@media (max-width: 380px) {
+  header nav button {
+    font-size: 10px;
+    gap: 2px;
+  }
+  #journal .jQuick svg {
+    display: none;
+  }
+  #journal input,
+  #journal select {
+    font-size: 14px;
+  }
+}

@@ -1,3 +1,6 @@
+import { journal } from './journal'
+import { account } from './account'
+import { care } from './care'
 import { faceItems, faceZone } from './facial'
 import { drawLabels } from './plate'
 import { meaning } from './meaning.js'
@@ -5,6 +8,8 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import {
   Box,
+  NotebookPen,
+  NotebookTabs,
   PersonStanding,
   BookOpen,
   Search,
@@ -70,7 +75,8 @@ let lang = 0,
   open = 1,
   filter = 'regions',
   mode = '3d',
-  study = 'plate',
+  study = 'avatar',
+  idle = !matchMedia('(prefers-reduced-motion: reduce)').matches,
   sectionOpen = true,
   view = 0,
   isolated = false,
@@ -84,7 +90,7 @@ let lang = 0,
   serial = 0
 const enabled = new Set(['muscles', 'skeleton'])
 const systems = {
-  skin: ['Кожа', 'Шкіра', UserRound, '#edbba4'],
+  skin: ['Контур', 'Контур', UserRound, '#edbba4'],
   muscles: ['Мышцы', 'М’язи', Dumbbell, '#ff8278'],
   organs: ['Органы', 'Органи', Heart, '#ff637f'],
   skeleton: ['Скелет', 'Скелет', Bone, '#f1d9ba'],
@@ -98,18 +104,18 @@ try {
 } catch {}
 const t = (ru, uk) => (lang ? uk : ru)
 const sys = (id) => systems[id][lang]
-const items = () =>
-  structuresFor(sex)
+const items = (model = sex) =>
+  structuresFor(model)
     .map((x) => ({
       ...x,
       ...anatomy[x.key.replace(/_[lr]$/, '')],
     }))
     .concat(faceItems)
 const snapshots = new Map()
-function recordMap() {
-  if (!snapshots.has(sex))
-    snapshots.set(sex, new Map(items().map((x) => [x.key, x])))
-  return snapshots.get(sex)
+function recordMap(model = sex) {
+  if (!snapshots.has(model))
+    snapshots.set(model, new Map(items(model).map((x) => [x.key, x])))
+  return snapshots.get(model)
 }
 const current = () => items().find((x) => x.key === chosen)
 const itemIsJoint = () => current()?.system === 'joints'
@@ -152,6 +158,7 @@ function art(i, cls = 'thumb') {
   )
 }
 function header() {
+  cabinet.header()
   document.documentElement.lang = lang ? 'uk' : 'ru'
   document.title = $('brand').innerText = t('Атлас тела', 'Атлас тіла')
   $('tagline').textContent = t(
@@ -171,7 +178,28 @@ function header() {
       icon(PersonStanding) + '2D ' + t('схема', 'схема'),
       mode === '2d',
     ) +
-    btn('library', 1, icon(BookOpen) + t('Библиотека', 'Бібліотека'))
+    btn(
+      'journal',
+      'list',
+      icon(NotebookTabs, 17) +
+        '<span>' +
+        t('Наблюдения', 'Спостереження') +
+        '</span><span class="shortTitle">' +
+        t('Журнал', 'Журнал') +
+        '</span>',
+      false,
+      t('Наблюдения', 'Спостереження'),
+    ) +
+    btn(
+      'library',
+      1,
+      icon(BookOpen) + '<span>' + t('Библиотека', 'Бібліотека') + '</span>',
+      false,
+      t('Библиотека', 'Бібліотека'),
+    )
+  $('wideObservation').innerHTML =
+    icon(NotebookPen, 16) + t('Записать', 'Записати')
+  $('wideObservation').title = name(current())
   $('lang').innerHTML =
     btn('lang', 0, 'RU', !lang) + btn('lang', 1, 'UA', !!lang)
   $('sex').innerHTML =
@@ -285,6 +313,12 @@ function toolbar() {
   $('studies').innerHTML =
     btn(
       'study',
+      'avatar',
+      icon(UserRound, 15) + t('Персонаж', 'Персонаж'),
+      study === 'avatar',
+    ) +
+    btn(
+      'study',
       'layers',
       icon(Layers, 15) + t('Слои', 'Шари'),
       study === 'layers',
@@ -370,6 +404,16 @@ function toolbar() {
       btn('view', v, l, mode === '3d' ? v === view : back === (v === 180)),
     )
     .join('')
+  $('motion').hidden = study !== 'avatar' || mode !== '3d'
+  $('motion').innerHTML = btn(
+    'act',
+    'idle',
+    icon(Activity, 15) +
+      (idle ? t('В движении', 'У русі') : t('Пауза', 'Пауза')),
+    idle,
+    t('Движения в покое', 'Рухи у спокої'),
+    'aria-pressed="' + idle + '"',
+  )
   $('tools').innerHTML =
     mode === '3d'
       ? btn(
@@ -393,7 +437,8 @@ function toolbar() {
         t('Общая схема областей тела', 'Загальна схема ділянок тіла') +
         '</small>'
   $('scene').hidden = mode !== '3d'
-  $('ring').hidden = mode !== '3d' || study !== 'layers' || isolated
+  $('ring').hidden =
+    mode !== '3d' || !['avatar', 'layers'].includes(study) || isolated
   $('map').hidden = mode === '3d'
   $('label').hidden = $('tip').hidden = true
   const status = $('loading')
@@ -440,6 +485,7 @@ function details() {
     t('Психосоматика', 'Психосоматика'),
     t('Вопросы', 'Питання'),
     t('Метафора', 'Метафора'),
+    t('Восстановление', 'Відновлення'),
   ]
   const block = (i) =>
     '<article class="b' +
@@ -459,17 +505,22 @@ function details() {
       '». За місцем болю не можна встановити його причину.',
     )
   const marker =
-    item.system === 'joints'
+    item.key === 'reproductive'
       ? t(
-          'Голубые точки обозначают центры суставов. Выбранный сустав выделен золотым.',
-          'Блакитні точки позначають центри суглобів. Вибраний суглоб виділено золотим.',
+          'В мужской модели эта область обозначена условной меткой.',
+          'У чоловічій моделі цю ділянку позначено умовною міткою.',
         )
-      : item.system === 'skin'
+      : item.system === 'joints'
         ? t(
-            'Нажмите на поверхность, чтобы открыть ближайшую мышцу или кость.',
-            'Натисніть на поверхню, щоб відкрити найближчий м’яз або кістку.',
+            'Голубые точки на слое суставов обозначают их центры. Выбранный сустав выделен золотым.',
+            'Блакитні точки позначають центри суглобів. Вибраний суглоб виділено золотим.',
           )
-        : ''
+        : item.system === 'skin'
+          ? t(
+              'Нажмите на фигуру в спортивной одежде, чтобы открыть карточку области.',
+              'Натисніть на фігуру у спортивному одязі, щоб відкрити картку ділянки.',
+            )
+          : ''
   const caution = t(
     'При внезапной сильной боли, давлении в груди, выраженной одышке, внезапной слабости с одной стороны или нарушении речи вызовите экстренную помощь.',
     'У разі раптового сильного болю, тиску в грудях, вираженої задишки, раптової слабкості з одного боку чи порушення мовлення викличте екстрену допомогу.',
@@ -513,6 +564,12 @@ function details() {
           isolated,
         )) +
     '</div>' +
+    btn(
+      'journal',
+      'add',
+      icon(NotebookPen, 17) +
+        t('Записать наблюдение', 'Записати спостереження'),
+    ) +
     '<div class="scroll reader">' +
     (item.region === 16
       ? ''
@@ -524,6 +581,7 @@ function details() {
     '<div class="tabs">' +
     tabNames.map((l, i) => btn('tab', i, l, tab === i)).join('') +
     '</div>' +
+    (tab === 5 ? care(item, lang) : '') +
     ([0, 2, 4].includes(tab) ? meaning(item, lang) : '') +
     (tab === 2 ? block(2) : '') +
     (item.zone
@@ -541,7 +599,7 @@ function details() {
     '</p>' +
     (tab === 0
       ? [1, 2, 3, 4].map(block).join('')
-      : tab === 2
+      : tab === 2 || tab === 5
         ? ''
         : block(tab)) +
     '<p class="warn">' +
@@ -557,27 +615,32 @@ function details() {
 function mapView() {
   const box = $('map')
   box.classList.toggle('reverse', back)
+  box.dataset.sex = sex
+  const f = sex === 'female'
+  const cx = back ? (f ? 243 : 251) : f ? 272 : 263
   const marks = [
-    [50, 10, 'skull'],
-    [50, 16, 'neck_muscles_r'],
-    [50, 22, back ? 'trapezius_r' : 'chest_muscles_r'],
-    [50, 32, back ? 'spine_lumbar' : 'abdominal_muscles'],
-    [50, 43, 'pelvis'],
+    [cx, f ? 147 : 121, 'skull'],
+    [cx, f ? 248 : 235, 'neck_muscles_r'],
+    [cx, back ? 367 : 393, back ? 'trapezius_r' : 'chest_muscles_r'],
+    [cx, 537, back ? 'spine_lumbar' : 'abdominal_muscles'],
+    [cx, 687, 'pelvis'],
   ]
   for (const side of [-1, 1]) {
     const suffix = side * (back ? -1 : 1) > 0 ? '_l' : '_r'
-    for (const [x, y, id] of [
-      [24, 21, 'deltoid'],
-      [32, 27, 'upper_arm_muscles'],
-      [35, 32, 'elbow'],
-      [40, 37, 'forearm_muscles'],
-      [42, 44, 'hand'],
-      [17, 55, back ? 'hamstrings' : 'quadriceps'],
-      [16, 62, 'knee'],
-      [17, 71, back ? 'calf' : 'shin_muscles'],
-      [21, 84, 'foot'],
+    for (const [offset, y, id] of [
+      [f ? 136 : 155, 350, 'deltoid'],
+      [f ? 147 : 169, 441, 'upper_arm_muscles'],
+      [f ? 164 : 184, 521, 'elbow'],
+      [f ? 180 : 198, 592, 'forearm_muscles'],
+      [f ? 205 : 216, 704, 'wrist'],
+      [f ? 205 : 217, 777, 'hand'],
+      [f ? 80 : 82, 843, back ? 'hamstrings' : 'quadriceps'],
+      [88, 990, 'knee'],
+      [107, 1130, back ? 'calf' : 'shin_muscles'],
+      [115, 1296, 'ankle'],
+      [121, 1392, 'foot'],
     ])
-      marks.push([50 + x * side, y, id + suffix])
+      marks.push([cx + offset * side, y, id + suffix])
   }
   box.innerHTML = marks
     .map(([x, y, id]) =>
@@ -587,7 +650,7 @@ function mapView() {
         '',
         chosen === id,
         name(items().find((a) => a.key === id)),
-        'style="left:' + x + '%;top:' + y + '%"',
+        'style="left:' + x / 5.12 + '%;top:' + y / 15.36 + '%"',
       ),
     )
     .join('')
@@ -639,10 +702,18 @@ function frameStudy() {
         : Math.abs(zone) === 3
           ? Math.sign(zone) * 30
           : 0
-  scene.rotate(study === 'portrait' ? turn : study === 'plate' ? 0 : 12)
+  scene.rotate(study === 'portrait' ? turn : study === 'layers' ? 12 : 0)
 }
 function pick(key, fromMap = false) {
   stop()
+  if (mode === '3d' && study === 'avatar' && fromMap) {
+    chosen = key
+    tab = 0
+    open = current().region
+    filter = 'regions'
+    $('search').value = ''
+    return render(true)
+  }
   const zone = faceZone(key)
   if (zone) {
     const keep = fromMap && study === 'portrait'
@@ -708,15 +779,20 @@ function pick(key, fromMap = false) {
     }
     enable(item.system)
   }
-  if (!fromMap && mode === '2d') mode = '3d'
+  if (!fromMap && mode === '2d') {
+    mode = '3d'
+    study = 'layers'
+  }
   if (
     fromMap &&
     mode === '2d' &&
     ![...$('map').querySelectorAll('[data-mark]')].some(
       (b) => b.dataset.mark === key,
     )
-  )
+  ) {
     mode = '3d'
+    study = 'layers'
+  }
   render(true)
   if (ready && (!fromMap || isolated || was !== study))
     scene.fit(isolated ? key : null, was === 'portrait' && study !== 'portrait')
@@ -825,8 +901,8 @@ function library() {
     ) +
     '<p>' +
     t(
-      'В разделе «Голова · срез» видны оба полушария через боковые окна. Рельеф лица и поверхностные сосуды схематичны. Названия на выносных линиях соответствуют группам модели. Суставы обозначены точками. Цвета, волокна и поверхность головы стилизованы. Иллюстрации областей и общая 2D-схема созданы с помощью ИИ и условны. Избранное сохраняется в этом браузере.',
-      'У розділі «Голова · зріз» видно обидві півкулі крізь бічні вікна. Рельєф обличчя та поверхневі судини схематичні. Назви на виносних лініях відповідають групам моделі. Суглоби позначені точками. Кольори, волокна й поверхня голови стилізовані. Ілюстрації ділянок і загальну 2D-схему створено за допомогою ШІ, вони умовні. Обране зберігається в цьому браузері.',
+      'В разделе «Голова · срез» видны оба полушария через боковые окна. Рельеф лица и поверхностные сосуды схематичны. Названия на выносных линиях соответствуют группам модели. Суставы обозначены точками. Цвета, волокна и поверхность головы стилизованы. На мужской модели репродуктивная область заменена меткой. Спортивные персонажи служат для выбора области. Иллюстрации и текстуры персонажей созданы с помощью ИИ. Гостевые закладки сохраняются в браузере, а избранное профиля — на сервере.',
+      'У розділі «Голова · зріз» видно обидві півкулі крізь бічні вікна. Рельєф обличчя та поверхневі судини схематичні. Назви на виносних лініях відповідають групам моделі. Суглоби позначені точками. Кольори, волокна й поверхня голови стилізовані. На чоловічій моделі репродуктивну ділянку замінено міткою. Спортивні персонажі слугують для вибору ділянки. Ілюстрації й текстури персонажів створено за допомогою ШІ. Гостьові закладки зберігаються в браузері, а обране профілю — на сервері.',
     ) +
     '</p>'
   $('dialog').showModal()
@@ -895,6 +971,7 @@ async function load() {
       },
     )
     if (!(await scene.load(sex)) || gen !== serial) return
+    scene.idle(idle)
     ready = true
     frameStudy()
   } catch (e) {
@@ -914,6 +991,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button')
   if (!b) return
   const d = b.dataset
+  if (d.journal) return observations.open(d.journal)
   if (d.library) return library()
   if (d.close) return $('dialog').close()
   if (d.retry) return load()
@@ -981,7 +1059,7 @@ document.addEventListener('click', (e) => {
       open = 1
       tab = 0
     }
-    study = 'layers'
+    if (study !== 'avatar') study = 'layers'
     mode = d.mode
     stop()
     isolated = false
@@ -1056,19 +1134,12 @@ document.addEventListener('click', (e) => {
       render(true)
       return
     case 'star':
-      if (stars.has(chosen)) stars.delete(chosen)
-      else stars.add(chosen)
-      try {
-        localStorage.atlasStars = JSON.stringify([...stars])
-      } catch {}
-      list()
-      details()
-      return
+      return cabinet.saveFavorite(chosen, !stars.has(chosen))
     case 'only':
     case 'focus':
       mode = '3d'
       stop()
-      if (d.act === 'only' || study === 'portrait' || study === 'plate') {
+      if (d.act === 'only' || study !== 'layers') {
         study = 'layers'
         if (!enabled.has(current().system)) enable(current().system)
       }
@@ -1081,12 +1152,18 @@ document.addEventListener('click', (e) => {
       toolbar()
       scene?.size()
       return
+    case 'idle':
+      idle = !idle
+      scene?.idle(idle)
+      toolbar()
+      return
     case 'spin':
       spinning = !spinning
       scene?.spin(spinning)
       toolbar()
       return
     case 'reset':
+      if (study === 'avatar') return studyView('avatar')
       if (study !== 'layers') return studyView('plate')
       stop()
       isolated = false
@@ -1100,8 +1177,14 @@ document.addEventListener('click', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('dialog').open) {
+  if (
+    e.key === 'Escape' &&
+    !$('dialog').open &&
+    !$('accountDialog').open &&
+    !$('journal').open
+  ) {
     document.body.classList.remove('wide')
+    if (study === 'avatar') return studyView('avatar')
     if (study !== 'layers') return studyView('plate')
     stop()
     isolated = false
@@ -1109,4 +1192,78 @@ document.addEventListener('keydown', (e) => {
     scene?.fit(null, true)
   }
 })
-load()
+
+async function showOnMap(key, model) {
+  if (!model)
+    model = recordMap().has(key) ? sex : sex === 'male' ? 'female' : 'male'
+  if (!recordMap(model).has(key)) return
+  if (model !== sex) {
+    sex = model
+    await load()
+  }
+  filter = 'regions'
+  $('search').value = ''
+  isolated = false
+  pick(key)
+  if (!faceZone(key) && ready) scene.fit(key)
+  if (matchMedia('(max-width:1020px)').matches)
+    document.querySelector('.viewer').scrollIntoView({ block: 'center' })
+}
+const cabinet = account({
+  openJournal: (action) => observations.open(action),
+  t,
+  avatar: icon(UserRound, 17),
+  settings: () => ({ lang, model: sex }),
+  favorites: (set) => {
+    stars = set
+    if ($('title')) {
+      list()
+      details()
+    }
+  },
+  apply: (user) => {
+    lang = user.lang
+    const reload = user.model !== sex
+    sex = user.model
+    if ($('title')) {
+      if (reload) load()
+      else render(true)
+    }
+  },
+  label: (key) => {
+    const item =
+      recordMap().get(key) ||
+      [...structuresFor('male'), ...structuresFor('female')].find(
+        (i) => i.key === key,
+      )
+    if (!item) return key
+    return name(
+      item.title instanceof Array
+        ? item
+        : { ...item, ...anatomy[key.replace(/_[lr]$/, '')] },
+    )
+  },
+  openStructure: showOnMap,
+})
+const observations = journal({
+  t,
+  icon,
+  cabinet,
+  art,
+  recordMap,
+  name,
+  showOnMap,
+  settings: () => ({ model: sex, key: chosen, lang }),
+})
+cabinet.init().then(async (intent) => {
+  if (
+    intent &&
+    ['male', 'female'].includes(intent.model) &&
+    recordMap(intent.model).has(intent.key)
+  ) {
+    chosen = intent.key
+    sex = intent.model
+  }
+  await load()
+  if (intent) observations.open(intent.action === 'add' ? 'add' : 'list')
+})

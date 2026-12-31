@@ -176,6 +176,7 @@ const palettes = {
   vessels: '#ef3d58',
 }
 const colors = {
+  reproductive: '#6cdeff',
   heart: '#d63841',
   lung: '#ef8e98',
   liver: '#8d3544',

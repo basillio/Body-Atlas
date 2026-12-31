@@ -4,3 +4,8 @@ dist
 .DS_Store
 
 Body-Atlas.html
+.env.*
+!.env.example
+data/
+*.sqlite*
+*.zip

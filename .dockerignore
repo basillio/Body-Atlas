@@ -3,3 +3,7 @@ dist
 .git
 .env*
 *.zip
+data
+**/*.sqlite*
+*.html.bak
+Body-Atlas*.html

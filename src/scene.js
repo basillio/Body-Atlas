@@ -1,3 +1,4 @@
+import { athlete } from './athlete'
 import { landmark, faceZone } from './facial'
 import { projectLabels } from './plate'
 import * as T from 'three'
@@ -30,6 +31,13 @@ export function viewer(canvas, select, hover, angle) {
     features = [],
     female = false,
     special = '',
+    avatar,
+    idleAllowed = !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    wakeTimer,
+    lastInput = performance.now(),
+    elapsed = 0,
+    lastTick = 0,
+    paused = false,
     autoFrame = true,
     ghost,
     map = new Map(),
@@ -42,6 +50,27 @@ export function viewer(canvas, select, hover, angle) {
     spin = false,
     prev = 0,
     lastPick
+  function activity() {
+    lastInput = performance.now()
+    lastTick = 0
+    clearTimeout(wakeTimer)
+    if (idleAllowed && special === 'avatar' && mode)
+      wakeTimer = setTimeout(draw, 3650)
+  }
+  for (const event of [
+    'pointerdown',
+    'pointerup',
+    'pointermove',
+    'wheel',
+    'keydown',
+    'click',
+  ])
+    document.addEventListener(event, activity, { passive: true })
+  document.addEventListener('visibilitychange', activity)
+  new IntersectionObserver(([entry]) => {
+    paused = !entry.isIntersecting
+    if (!paused) activity()
+  }).observe(canvas)
   function draw() {
     if (frame || !mode) return
     frame = requestAnimationFrame((now) => {
@@ -51,6 +80,27 @@ export function viewer(canvas, select, hover, angle) {
         controls.autoRotateSpeed = 2
         controls.update(Math.min((now - prev) / 1000, 0.05))
         draw()
+      }
+      const animate =
+        avatar?.mesh.visible &&
+        special === 'avatar' &&
+        idleAllowed &&
+        !spin &&
+        !down &&
+        !paused &&
+        !document.hidden &&
+        camera.zoom < 1.48 &&
+        !document.querySelector('dialog[open]')
+      if (animate && now - lastInput > 3500) {
+        // Keep the current pose when interrupted, so the ray hits what is on screen.
+        elapsed += lastTick ? Math.min((now - lastTick) * 0.001, 0.065) : 0
+        lastTick = now
+        avatar.animate(elapsed, T.MathUtils.smoothstep(elapsed, 0, 1))
+        clearTimeout(wakeTimer)
+        wakeTimer = setTimeout(draw, 23)
+      } else if (animate) {
+        clearTimeout(wakeTimer)
+        wakeTimer = setTimeout(draw, Math.max(50, 3550 - (now - lastInput)))
       }
       prev = now
       renderer.render(scene, camera)
@@ -208,9 +258,20 @@ export function viewer(canvas, select, hover, angle) {
       o.userData = { ...item, box, center: box.getCenter(new V()) }
       next.set(item.key, o)
     }
+    const model = await athlete(sex, next.get('skin').userData.box.max.y)
+    if (tag !== generation) {
+      model.release()
+      dispose(model.mesh)
+      dispose(root)
+      return false
+    }
+    avatar?.release()
+    avatar = model
+    avatar.mesh.visible = false
+    elapsed = 0
     scene.children.forEach(dispose)
     scene.clear()
-    scene.add(root)
+    scene.add(root, avatar.mesh)
     full = next.get('skin').userData.box
     // Retain only the head surface in the composite muscular view.
     const skin = next.get('skin')
@@ -233,7 +294,18 @@ export function viewer(canvas, select, hover, angle) {
     return true
   }
   function show(enabled, key, only, chosen, preset = '', section = true) {
+    const outer =
+      preset === 'avatar' || (enabled.has('skin') && (!only || key === 'skin'))
+    if (avatar) {
+      avatar.mesh.visible = outer
+      avatar.syncMark(outer && chosen ? key : null)
+      if (special !== preset || !idleAllowed) {
+        elapsed = 0
+        avatar.animate(0, 0)
+      }
+    }
     special = preset
+    activity()
     const cut = special === 'portrait',
       plate = special === 'plate'
     const composite =
@@ -249,7 +321,7 @@ export function viewer(canvas, select, hover, angle) {
     selection = key
     isolating = only
     if (head) {
-      head.visible = composite
+      head.visible = composite && !outer
       head.material.uniforms.windowOpen.value = +(cut && section)
       head.material.uniforms.zone.value = faceZone(key)
       for (const o of features) {
@@ -315,16 +387,32 @@ export function viewer(canvas, select, hover, angle) {
           : () => {}
       o.material.depthTest = !marker || sel
     }
+    if (outer) {
+      for (const o of map.values()) o.visible = false
+      for (const o of features) o.visible = false
+      head.visible = ghost.visible = false
+    }
     size()
     draw()
   }
-  function hits(e) {
+  function hits(e, mark = false) {
     const b = canvas.getBoundingClientRect()
     pointer.set(
       ((e.clientX - b.left) / b.width) * 2 - 1,
       1 - ((e.clientY - b.top) / b.height) * 2,
     )
+    // A click may arrive between a layer/view change and the next rendered frame.
+    // Raycast in the current camera and mesh transforms even on slow renderers.
+    camera.updateMatrixWorld()
+    if (mark) scene.updateMatrixWorld()
     ray.setFromCamera(pointer, camera)
+    if (avatar?.mesh.visible) {
+      const hit = ray.intersectObject(avatar.mesh, false)[0]
+      if (!hit) return []
+      const key = avatar.pick(hit)
+      if (mark) avatar.mark(hit, key)
+      return [key]
+    }
     if (map.get('skin')?.visible && !isolating) {
       const body = ray.intersectObject(map.get('skin'), false)[0]
       if (!body) return []
@@ -404,7 +492,7 @@ export function viewer(canvas, select, hover, angle) {
       Math.hypot(d.x - e.clientX, d.y - e.clientY) > 5
     )
       return
-    const keys = hits(e)
+    const keys = hits(e, true)
     if (!keys.length) return
     const same =
       lastPick &&
@@ -423,6 +511,15 @@ export function viewer(canvas, select, hover, angle) {
     show,
     fit,
     rotate,
+    idle: (on) => {
+      idleAllowed = on
+      if (!on && avatar) {
+        elapsed = 0
+        avatar.animate(0, 0)
+      }
+      activity()
+      draw()
+    },
     zoomBy: (f) => {
       autoFrame = false
       zoom(camera.zoom * f)

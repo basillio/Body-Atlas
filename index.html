@@ -17,6 +17,7 @@
       <div class="end">
         <div class="seg" id="sex"></div>
         <div class="seg" id="lang"></div>
+        <button id="profileButton" type="button"></button>
       </div>
     </header>
     <main>
@@ -36,12 +37,14 @@
           <div id="ring"></div>
           <canvas id="scene"></canvas>
           <div id="map" hidden></div>
+          <div id="motion" hidden></div>
           <div id="section" hidden></div>
           <div id="callouts" hidden><svg aria-hidden="true"></svg></div>
           <div id="label" hidden></div>
           <div id="tip" hidden></div>
           <div id="loading"></div>
         </div>
+        <button type="button" id="wideObservation" data-journal="add"></button>
         <div id="views"></div>
         <div id="tools"></div>
       </section>
@@ -51,6 +54,15 @@
       <div id="credits"></div>
       <button id="sources"></button>
     </footer>
+    <dialog id="journal" aria-labelledby="journalTitle"></dialog>
+    <dialog id="accountDialog" aria-labelledby="accountTitle">
+      <div class="heading">
+        <h2 id="accountTitle"></h2>
+        <button id="accountClose" type="button">×</button>
+      </div>
+      <div id="accountBody"></div>
+    </dialog>
+    <div role="status" hidden id="feedback"></div>
     <dialog id="dialog"><div id="modal"></div></dialog>
     <script type="module" src="/src/main.js"></script>
   </body>
