@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { structuresFor, jointAnchor } from 'open-anatomy-3d'
 
 import { material } from './render'
-import { lightMaps, refine, pose } from './surface'
+import { lightMaps, refine, pose, contour, pectorals } from './surface'
 import { portrait, clipped } from './portrait'
 
 const V = T.Vector3
@@ -106,10 +106,31 @@ export function viewer(canvas, select, hover, angle) {
       renderer.render(scene, camera)
       const obj = map.get(selection)
       const c = obj?.userData.center.clone().project(camera)
+      // Hide the floating tag when the selected group is behind another tissue.
+      let covered = false
+      if (
+        special === 'layers' &&
+        c &&
+        obj.visible &&
+        obj.userData.system === 'muscles' &&
+        !isolating
+      ) {
+        ray.setFromCamera(c, camera)
+        const first = ray.intersectObjects(
+          [...map.values()].filter(
+            (o) =>
+              o.visible &&
+              !o.material.transparent &&
+              o.userData.system !== 'joints',
+          ),
+          false,
+        )[0]
+        covered = first && first.object !== obj
+      }
       const deg = Math.round((controls.getAzimuthalAngle() * 180) / Math.PI)
       angle(
         deg,
-        obj?.visible && c ? [(1 + c.x) * 50, (1 - c.y) * 50] : null,
+        obj?.visible && c && !covered ? [(1 + c.x) * 50, (1 - c.y) * 50] : null,
         special === 'plate' ? projectLabels(map, camera, deg) : [],
       )
     })
@@ -189,6 +210,7 @@ export function viewer(canvas, select, hover, angle) {
   async function load(sex) {
     const tag = ++generation
     const lighting = lightMaps(sex).catch(() => new Map())
+    const chest = pectorals(sex).catch(() => new Map())
     const packed = document.getElementById('glb-' + sex)
     const { scene: root } = packed
       ? await loader.parseAsync(
@@ -197,7 +219,7 @@ export function viewer(canvas, select, hover, angle) {
           '',
         )
       : await loader.loadAsync('/models/anatomy-' + sex + '.glb')
-    const shade = await lighting
+    const [shade, groups] = await Promise.all([lighting, chest])
     if (tag !== generation) {
       dispose(root)
       return false
@@ -247,12 +269,18 @@ export function viewer(canvas, select, hover, angle) {
           new T.Uint8BufferAttribute(data, 1, true),
         )
       }
-      if (
-        /^(brain$|cerebellum$|deltoid_|chest_muscles_|upper_arm_muscles_|quadriceps_|hamstrings_|gluteal_|abdominal_muscles$|calf_|shin_muscles_)/.test(
+      if (groups.has(item.key)) {
+        o.geometry.dispose()
+        o.geometry = groups.get(item.key)
+        o.scale.setScalar(1)
+        o.position.setScalar(0)
+      } else if (
+        /^(brain$|cerebellum$|trapezius_|neck_muscles_|deltoid_|chest_muscles_|upper_arm_muscles_|quadriceps_|hamstrings_|gluteal_|abdominal_muscles$|calf_|shin_muscles_)/.test(
           item.key,
         )
       )
         refine(o, 1, item.key === 'brain' ? 0.87 : 0.46)
+      if (item.system === 'muscles') contour(o, item.key, female)
       const box = new T.Box3().setFromObject(o)
       o.material = material(item, female, box, !!o.geometry.attributes.shade)
       o.userData = { ...item, box, center: box.getCenter(new V()) }
@@ -379,13 +407,11 @@ export function viewer(canvas, select, hover, angle) {
       o.material.uniforms.fade.value = translucent ? 0.2 : 1
       o.material.transparent = translucent
       o.material.depthWrite = !translucent
-      // Draw a selected object over occluding layers, preserving the object's own depth.
-      o.renderOrder = sel ? 3 : marker ? 2 : 0
-      o.onBeforeRender =
-        sel && !cut && !plate && !id.startsWith('neck_muscles')
-          ? () => renderer.clearDepth()
-          : () => {}
-      o.material.depthTest = !marker || sel
+      // Never clear depth for a highlight. Occlusion and the first raycast hit
+      // must agree. Joint markers alone are intentionally drawn over anatomy.
+      o.renderOrder = marker ? (sel ? 5 : 4) : 0
+      o.material.depthTest = !marker
+      if (marker) o.material.depthWrite = false
     }
     if (outer) {
       for (const o of map.values()) o.visible = false

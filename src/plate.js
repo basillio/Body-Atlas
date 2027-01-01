@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { Vector3, Matrix4 } from 'three'
 
 // Landmarks are picked on actual mesh surfaces, in the illustrated pose.
 // [catalogue group, column, height within the bounding box, lateral offset in mm]
@@ -49,7 +49,58 @@ function anchor(mesh, x, frac, dir) {
   }
   return best
 }
+// Cache surface samples after the arm pose is applied. Project them into
+// horizontal bands on each orbit. Labels follow the hips, shoulders and hands
+// instead of the viewport edges, even when the model is panned or zoomed.
+function silhouette(map, camera) {
+  const bands = 100
+  const left = new Float32Array(bands).fill(1),
+    right = new Float32Array(bands)
+  const vp = new Matrix4().multiplyMatrices(
+    camera.projectionMatrix,
+    camera.matrixWorldInverse,
+  )
+  const m = new Matrix4()
+  for (const o of map.values()) {
+    if (!o.visible || !['skeleton', 'muscles'].includes(o.userData.system))
+      continue
+    const p = o.geometry.attributes.position
+    if (!o.userData.outline) {
+      const samples = []
+      const step = Math.max(1, Math.ceil(p.count / 680))
+      for (let i = 0; i < p.count; i += step)
+        samples.push(p.getX(i), p.getY(i), p.getZ(i))
+      o.userData.outline = new Float32Array(samples)
+    }
+    const points = o.userData.outline,
+      e = m.multiplyMatrices(vp, o.matrixWorld).elements
+    // The viewer uses an orthographic camera, so homogeneous w is one.
+    for (let j = 0; j < points.length; j += 3) {
+      const X = points[j],
+        Y = points[j + 1],
+        Z = points[j + 2]
+      const row = Math.floor(
+        (1 - (e[1] * X + e[5] * Y + e[9] * Z + e[13])) * bands * 0.5,
+      )
+      if (row < 0 || row >= bands) continue
+      const x = (1 + e[0] * X + e[4] * Y + e[8] * Z + e[12]) * 0.5
+      if (x < left[row]) left[row] = x
+      if (x > right[row]) right[row] = x
+    }
+  }
+  return (y, dir, pad) => {
+    let extent = dir < 0 ? 1 : 0
+    for (
+      let i = Math.max(0, Math.floor((y - pad) * bands));
+      i < Math.min(bands, Math.ceil((y + pad) * bands));
+      i++
+    )
+      extent = dir < 0 ? Math.min(extent, left[i]) : Math.max(extent, right[i])
+    return extent
+  }
+}
 export function projectLabels(map, camera, deg) {
+  const edge = silhouette(map, camera)
   const side = Math.abs(deg) > 64 && Math.abs(deg) < 116
   const rear = Math.abs(deg) > 105,
     dir = rear ? -1 : 1
@@ -62,20 +113,22 @@ export function projectLabels(map, camera, deg) {
         0.077,
       ).project(camera)
       if (Math.abs(v.x) > 0.99 || Math.abs(v.y) > 0.99 || side) return []
-      return [{ id: 'frontalis', column, x: (1 + v.x) / 2, y: (1 - v.y) / 2 }]
+      return [
+        { edge, id: 'frontalis', column, x: (1 + v.x) / 2, y: (1 - v.y) / 2 },
+      ]
     }
     const sign = side ? Math.sign(deg) : column * dir
     const id =
       base === 'abdominal_muscles' ? base : base + (sign < 0 ? '_r' : '_l')
     const obj = map.get(id)
     if (!obj?.visible) return []
-    const tag = dir + ':' + column
+    const tag = dir + ':' + column + ':' + sign
     const points = (obj.userData.landmarks ??= {})
     points[tag] ??= anchor(obj, sign * offset * 0.001, fraction, dir)
     const m = points[tag].clone().project(camera)
     if (Math.abs(m.x) > 0.99 || Math.abs(m.y) > 0.998 || m.z > 1 || m.z < -1)
       return []
-    return [{ id, column, x: (1 + m.x) / 2, y: (1 - m.y) / 2 }]
+    return [{ edge, id, column, x: (1 + m.x) / 2, y: (1 - m.y) / 2 }]
   })
 }
 
@@ -85,7 +138,7 @@ export function drawLabels(box, marks, records, lang, current) {
     h = box.clientHeight
   if (!w || !h) return
   const gap = w < 440 ? 34 : 40
-  const colWidth = Math.min(204, w * 0.264)
+  const colWidth = Math.min(168, w * 0.255)
   const elements = Array.from(box.children).slice(1)
   const svg = box.firstElementChild
   const title = (m) =>
@@ -104,7 +157,7 @@ export function drawLabels(box, marks, records, lang, current) {
       )
     let y = -gap / 2
     for (const m of group) {
-      const desired = (m.y - 0.5) * 1.1 * h + h / 2
+      const desired = m.y * h
       m.row = Math.max(gap / 2, y + gap, desired)
       y = m.row
     }
@@ -137,10 +190,29 @@ export function drawLabels(box, marks, records, lang, current) {
     button.title = txt + (side ? ' · ' + side : '')
     button.setAttribute('aria-label', button.title)
     button.className = (left ? 'left' : 'right') + (isChosen ? ' on' : '')
-    button.style.cssText = 'width:' + colWidth + 'px;top:' + m.row + 'px'
+
     const x = Math.round(m.x * w),
       y = Math.round(m.y * h)
-    const start = left ? colWidth : w - colWidth
+    const margin = Math.max(14, Math.min(44, w * 0.047, h * 0.06))
+    const outline = m.edge(m.row / h, m.column, (gap * 0.55 + 6) / h) * w
+    const limit = Math.min(w * 0.23, colWidth + 4)
+    const near = left
+      ? Math.min(x, outline) - margin
+      : Math.max(x, outline) + margin
+    const start = Math.round(
+      left
+        ? Math.max(limit, Math.min(w / 2 - 8, near))
+        : Math.min(w - limit, Math.max(w / 2 + 8, near)),
+    )
+    const width = Math.min(colWidth, left ? start - 2 : w - start - 2)
+    button.style.cssText =
+      'max-width:' +
+      width +
+      'px;top:' +
+      m.row +
+      'px;' +
+      (left ? 'right:' + (w - start) : 'left:' + start) +
+      'px'
     const elbow = start + (left ? 1 : -1) * Math.min(18, w * 0.023)
     const stroke = isChosen ? '#ffd488' : '#93c7ee'
     let g = svg.children[i]

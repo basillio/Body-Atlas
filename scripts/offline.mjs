@@ -19,20 +19,28 @@ html = html
   .replace(/<script type="module"[^>]*><\/script>/, '')
   .replaceAll('/mark.svg', 'data:image/svg+xml;base64,' + b64('/mark.svg'))
   .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>')
-const models = ['male', 'female']
-  .map(
-    (sex) =>
-      '<script type="application/octet-stream" id="glb-' +
-      sex +
-      '">' +
-      b64('/models/anatomy-' + sex + '.glb') +
-      '</script><script type="application/octet-stream" id="light-' +
-      sex +
-      '">' +
-      b64('/models/light-' + sex + '.bin') +
-      '</script>',
-  )
-  .join('')
+const models =
+  '<script type="application/octet-stream" id="athlete-profile">data:image/png;base64,' +
+  b64('/athlete-profile.png') +
+  '</script>' +
+  ['male', 'female']
+    .map(
+      (sex) =>
+        '<script type="application/octet-stream" id="glb-' +
+        sex +
+        '">' +
+        b64('/models/anatomy-' + sex + '.glb') +
+        '</script><script type="application/octet-stream" id="light-' +
+        sex +
+        '">' +
+        b64('/models/light-' + sex + '.bin') +
+        '</script><script type="application/octet-stream" id="chest-' +
+        sex +
+        '">' +
+        b64('/models/chest-' + sex + '.bin') +
+        '</script>',
+    )
+    .join('')
 const notices = read('/credits.txt')
   .replaceAll('&', '&amp;')
   .replaceAll('<', '&lt;')

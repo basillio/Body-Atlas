@@ -94,7 +94,7 @@ const { app, close } = createApp({
   clientSecret: env.GOOGLE_CLIENT_SECRET,
   allowLocal: local && !railway && env.LOCAL_LOGIN !== '0',
 })
-const server = app.listen(port, host, () => {
+export const server = app.listen(port, host, () => {
   console.log('Body Atlas · ' + url.origin)
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET)
     console.log('Google login disabled. See README.md for configuration.')

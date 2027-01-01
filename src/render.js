@@ -155,11 +155,22 @@ export function material(item, female = false, box, lit = false) {
       float HV=clamp(dot(N,normalize(L+vec3(0.,0.,1.))),0.,1.);
       float spec=pow(HV,32.)*.19+pow(HV,91.)*.16;
       float accent=clamp(chosen,0.,1.);
-      c=mix(c,vec3(1.,.384,.024),accent*.87);
+      #ifdef FIBRES
+        // Retain striation contrast and tendon values in the amber selection.
+        float value=clamp(dot(c,vec3(.76,.20,.04)),.08,1.);
+        c=mix(c,vec3(1.44,.57,.056)*value + .18*c,accent*.89);
+        shine=.72;
+      #else
+        c=mix(c,vec3(1.,.384,.024),accent*.87);
+      #endif
       vec3 lit=c*(vec3(.21,.128,.135)+diffuse*vec3(1.12,.96,.84)+side*vec3(.19,.22,.38));
       lit+=spec*shine*vec3(.95,.77,.66)+rim*vec3(.14,.217,.43)+pow(max(0.,N.y),7.)*.07;
       lit*=vec3(occ,occ*mix(.45,1.,occ),occ*mix(.6,1.,occ));
-      lit+=accent*vec3(.29,.058,.004)+joint*vec3(.04,.32,.42);
+      #ifdef FIBRES
+        lit+=accent*vec3(.18,.062,.007)*(.25+.75*occ)+accent*rim*vec3(.36,.16,.025);
+      #else
+        lit+=accent*vec3(.29,.058,.004)+joint*vec3(.04,.32,.42);
+      #endif
       gl_FragColor=vec4(lit,fade<.99?fade*(.42+rim*1.7):1.);
       #include <colorspace_fragment>
     }`,

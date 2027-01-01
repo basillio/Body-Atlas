@@ -31,10 +31,19 @@ export async function athlete(sex, top) {
   // Direct background URLs also support multi-megabyte embedded offline images.
   const map = document.getElementById('map')
   map.dataset.sex = sex
-  const url = getComputedStyle(map).backgroundImage
-    .trim()
+  const url = getComputedStyle(map)
+    .backgroundImage.trim()
     .replace(/^url\(["']?|["']?\)$/g, '')
-  const tex = await new T.TextureLoader().loadAsync(url)
+  const loader = new T.TextureLoader()
+  const [tex, profile] = await Promise.all([
+    loader.loadAsync(url),
+    loader.loadAsync(
+      document.getElementById('athlete-profile')?.textContent ||
+        '/athlete-profile.png',
+    ),
+  ])
+  profile.colorSpace = T.SRGBColorSpace
+  profile.anisotropy = 4
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4
   const bottom = f ? 1447 : 1427,
@@ -66,6 +75,8 @@ export async function athlete(sex, top) {
     skinIndex = [],
     skinWeight = [],
     texCoords = [],
+    profileCoords = [],
+    details = [],
     mixSide = [],
     parts = []
   const limbs = []
@@ -107,7 +118,18 @@ export async function athlete(sex, top) {
           (rx - point.bx) / 1024,
           1 - point.by / 1536,
         )
-        mixSide.push(c)
+        profileCoords.push(
+          (point.u ?? 0) / 1254,
+          1 - (point.v ?? 0) / 1254,
+          point.mix ?? 0,
+        )
+        details.push(
+          point.digit ?? 0,
+          point.outward ?? 0,
+          point.t ?? 0,
+          point.bias ?? 0,
+        )
+        mixSide.push(point.facing ?? c)
         parts.push([kind, side, point.y, point.x, c])
         weights(chain, point.y)
         if (i === 0) continue
@@ -121,15 +143,15 @@ export async function athlete(sex, top) {
   const bodyChain = [[neck], [chest, 272, 51], [spine, 476, 97], [hip, 603, 76]]
   const trunk = f
     ? [
-        [166, 0, 28, 37, -6],
+        [166, 0, 28, 47, -10],
         [216, 0, 39, 47, -7],
         [256, 0, 43, 50, -6],
         [278, 0, 70, 57, -7],
         [301, 0, 126, 65, -6],
         [340, 0, 128, 82, -1],
         [387, 0, 114, 105, 9],
-        [422, 0, 108, 111, 12],
-        [461, 0, 96, 89, 1],
+        [417, 0, 108, 108, 9],
+        [459, 0, 96, 92, 2],
         [491, 0, 89, 81, -2],
         [530, 0, 83, 75, -3],
         [568, 0, 97, 80, 0],
@@ -141,8 +163,8 @@ export async function athlete(sex, top) {
         [765, 0, 1, 1, -8],
       ]
     : [
-        [145, 0, 30, 46, -5],
-        [199, 0, 48, 51, -9],
+        [145, 0, 30, 53, -11],
+        [199, 0, 47, 51, -10],
         [237, 0, 52, 53, -8],
         [260, 0, 82, 65, -7],
         [288, 0, 138, 79, -5],
@@ -176,58 +198,98 @@ export async function athlete(sex, top) {
         bell(x, 13) * bell(y - 410, 65) * 10)
     p.z += Math.min(0, c) * 8 * bell(x - 60, 50) * bell(y - 361, 75)
     const taper = smooth(y, 610, 740)
-    p.tx *= 0.971 - 0.15 * taper
-    p.bx *= 0.96 - 0.14 * taper
+    p.tx *= 0.951 - 0.14 * taper - 0.06 * bell(y - 567, 62)
+    p.bx *= 0.931 - 0.14 * taper - 0.055 * bell(y - 564, 62)
     const edge = 1 - smooth(y, 286, 342)
     p.ty += edge * 14
     p.by += edge * 18
+    const under = 1 - smooth(y, f ? 226 : 185, f ? 263 : 228)
+    p.ty = Math.max(p.ty, f ? 242 : 222)
+    p.by = Math.max(p.by, f ? 205 : 176)
+    p.tx *= 1 - 0.3 * under
+    p.bx *= 1 - 0.29 * under
     p.tx *= 1 - 0.1 * edge
     p.bx *= 1 - 0.12 * edge
   })
 
-  const skull = f
-    ? [
-        [59, 0, 2, 3, -12],
-        [68, 0, 33, 47, -14],
-        [89, 0, 54, 67, -11],
-        [120, 0, 62, 78, -6],
-        [150, 0, 60, 80, -4],
-        [180, 0, 54, 72, -1],
-        [204, 0, 48, 58, 10],
-        [223, 0, 34, 35, 29],
-        [236, 0, 14, 18, 43],
-        [238, 0, 1, 1, 43],
-      ]
-    : [
-        [34, 0, 1, 2, -12],
-        [45, 0, 38, 46, -11],
-        [68, 0, 56, 71, -9],
-        [94, 0, 61, 80, -6],
-        [128, 0, 57, 82, -5],
-        [153, 0, 56, 76, -1],
-        [183, 0, 50, 61, 9],
-        [200, 0, 43, 45, 25],
-        [215, 0, 20, 24, 42],
-        [219, 0, 1, 1, 46],
-      ]
-  loft('head', 0, skull, [[head]], 92, 112, (p, c, s) => {
+  // Calibrated lateral landmarks. UV blending is in bind space, never in
+  // camera space. The brow, tip of the nose and chin remain fixed on orbit.
+  const dy = f ? 25 : 0
+  const outline = [
+    [34, 0.4, -9, -8],
+    [36, 18, -33, 16],
+    [42, 33, -51, 37],
+    [53, 46, -68, 54],
+    [68, 55, -78, 66],
+    [83, 60, -84, 73],
+    [105, 61, -86, 79],
+    [116, 60, -85, 80],
+    [126, 59, -83, 77],
+    [138, 58, -78, 77],
+    [150, 57, -72, 77],
+    [163, 55, -63, 78],
+    [174, 53, -53, 79],
+    [185, 51, -37, 78],
+    [196, 46, -16, 76],
+    [205, 36, 9, 76],
+    [212, 26, 28, 73],
+    [217, 15, 43, 66],
+    [219, 0.5, 55, 56],
+  ]
+  const skull = outline.map(([y, r, b, a]) => [
+    y + dy,
+    0,
+    r * (f ? 0.98 : 1),
+    (a - b) * 0.5,
+    (a + b) * 0.5,
+  ])
+  const portraitRows = [
+    [34, 40, 92],
+    [68, 139, 173],
+    [94, 217, 243],
+    [113, 276, 302],
+    [126, 315, 348],
+    [151, 391, 428],
+    [160, 419, 455],
+    [178, 478, 512],
+    [202, 554, 579],
+    [219, 596, 606],
+  ]
+  loft('head', 0, skull, [[head]], 124, 128, (p, c, s) => {
     const x = Math.abs(p.x),
-      y = p.y - (f ? 25 : 0)
-    const face = Math.max(0, c)
-    // Nasal bridge, orbital hollows, brow, chin and cheekbones.
+      y = p.y - dy
+    const bridge =
+      bell(x, 10.6) * (12 * bell(y - 142, 21) + 10.7 * bell(y - 151, 9))
+    const nostril = 8 * bell(x - 9, 5.5) * bell(y - 154, 5)
     const relief =
-      19 * bell(x, 10) * bell(y - 150, 13) +
-      11 * bell(x, 7) * bell(y - 134, 22) -
-      7 * bell(x - 25, 17) * bell(y - 126, 8) +
-      6 * bell(x - 24, 21) * bell(y - 113, 8) +
-      6 * bell(x - 32, 13) * bell(y - 145, 12) +
-      6 * bell(x, 22) * bell(y - 177, 8) +
-      6 * bell(x, 24) * bell(y - 204, 11)
-    p.z += face * relief * 0.8 + 7 * smooth(y, 65, 145) + 4 * bell(y - 191, 21)
-    p.tx *= 0.976
-    p.bx *= 0.97
-    p.ty = Math.max(p.ty, 39)
-    p.by = Math.max(p.by, 40)
+      bridge +
+      nostril -
+      6 * bell(x - 24, 15) * bell(y - 126, 8) +
+      3 * bell(x - 24, 18) * bell(y - 113, 7) +
+      6 * bell(x - 33, 13) * bell(y - 143, 14) +
+      bell(x, 19) *
+        (4 * bell(y - 173, 5) +
+          3.5 * bell(y - 182, 5) -
+          0.6 * bell(y - 178, 1.5)) +
+      5 * bell(x, 20) * bell(y - 202, 10)
+    p.z += Math.max(0, c) * relief * (f ? 0.86 : 1)
+    p.tx *= 0.978
+    p.bx *= 0.92
+    p.ty = Math.max(p.ty, f ? 76 : 41)
+    p.by = Math.max(p.by, f ? 81 : 44)
+    const profileY = section(portraitRows, y)[f ? 2 : 1]
+    p.u = (f ? 901 : 260) + p.z * (f ? 3.03 : 3.06)
+    p.v = profileY
+    // Place the jaw above its underside, without projecting the backdrop.
+    if (y > 177) p.v -= smooth(y, 177, 213) * Math.max(0, 59 - p.z) * 0.42
+    const lateral = smooth(Math.abs(s), 0.55, 0.87)
+    p.mix = lateral * smooth(y, 40, 72) * (1 - smooth(y, 206, 219))
+    if (c < 0) p.mix *= smooth(c, -0.88, -0.15)
+    // The rear quadrant under the ear is neck, not a mirrored beard.
+    if (c < 0 && y > 160) {
+      p.by = Math.min(p.by, dy + 191)
+      p.bx *= 1 - 0.32 * smooth(y, 160, 205)
+    }
   })
   if (f)
     loft(
@@ -241,35 +303,45 @@ export async function athlete(sex, top) {
         [99, 0, 1, 1, -50],
       ],
       [[head]],
-      20,
-      36,
+      32,
+      48,
       (p, c, s) => {
         p.tx = s * 18
         p.bx = s * 22
-        p.ty = Math.max(40, p.y)
-        p.by = Math.max(39, p.y)
+        p.ty = Math.max(43, p.y)
+        p.by = Math.max(43, p.y)
+        p.u = 750 + 2.5 * (p.z + 46)
+        p.v = 36 + (p.y - 32) * 2.2
+        p.mix = smooth(Math.abs(s), 0.26, 0.75)
       },
     )
   for (const side of [-1, 1]) {
-    const e = f ? 173 : 155
+    const e = 150 + dy
     loft(
       'head',
       side,
       [
-        [e - 23, 57, 1, 1, -4],
-        [e - 17, 59, 8, 11, -7],
-        [e - 3, 60, 8, 14, -6],
-        [e + 14, 57, 8, 11, -3],
-        [e + 22, 54, 1, 1, 0],
+        [e - 22, 57, 0.5, 0.5, -10],
+        [e - 19, 60, 5, 10, -11],
+        [e - 12, 62, 6, 15, -10],
+        [e, 62, 6, 16, -7],
+        [e + 13, 59, 6, 13, -2],
+        [e + 20, 56, 5, 8, 1],
+        [e + 23, 54, 0.6, 0.5, 1],
       ],
       [[head]],
-      18,
-      22,
+      36,
+      36,
       (p, c, s) => {
-        p.tx = side * (56 + s * 3)
-        p.bx = side * (53 + s * 3)
-        p.ty = e + (p.y - e) * 0.61
-        p.by = p.ty
+        const t = (p.y - e) / 22
+        p.x -= side * 3 * bell(t, 0.59) * bell(c - 0.14, 0.56)
+        p.u = (f ? 901 : 260) + p.z * (f ? 3.03 : 3.06)
+        p.v = section(portraitRows, p.y - dy)[f ? 2 : 1]
+        p.mix = smooth(s * side, -0.53, 0.36)
+        p.tx = side * (f ? 58 : 59)
+        p.bx = side * 49
+        p.ty = dy + 149 + 17 * t
+        p.by = dy + 205 + 5 * t
       },
     )
     const shoulder = bone(
@@ -315,8 +387,8 @@ export async function athlete(sex, top) {
           [734, 206, 1, 1, 23],
         ]
       : [
-          [283, 136, 1, 1, -5],
-          [298, 143, 28, 42, -3],
+          [284, 119, 1, 1, -5],
+          [300, 142, 31, 46, -3],
           [325, 151, 40, 61, -2],
           [370, 155, 42, 63, -3],
           [399, 157, 37, 56, 1],
@@ -330,60 +402,93 @@ export async function athlete(sex, top) {
           [706, 217, 20, 25, 31],
           [731, 217, 1, 1, 31],
         ]
-    loft('arm', side, upper, armChain, 95, 48, (p, c, s, d, u, r) => {
-      p.tx = d * u + s * r * 0.84
-      p.bx = d * (u - (f ? 3 : 1)) + s * r * 0.73
-      p.ty += 25 * (1 - smooth(p.y, 296, 341))
-      p.by += 30 * (1 - smooth(p.y, 296, 347))
-      p.z += c * 4 * bell(p.y - 435, 35) * bell(s, 0.4)
-    })
-    const w = f ? 206 : 217,
-      h = f ? 703 : 693
-    loft(
-      'palm',
-      side,
-      [
-        [h - 14, w, 3, 7, 22],
-        [h, w, 15, 22, 23],
-        [h + 28, w, 21, 31, 23],
-        [h + 62, w, 19, 34, 23],
-        [h + 84, w - 1, 3, 11, 19],
-      ],
-      [[hand]],
-      23,
-      30,
-      (p, c, s, d) => {
-        p.tx = d * w + s * 12
-        p.bx = d * w + s * 11
-      },
+    const w = f ? 205 : 217,
+      h = f ? 703 : 693,
+      zHand = f ? 21 : 29
+    upper.splice(-2)
+    upper.push(
+      [h + 10, w, f ? 15 : 19, f ? 22 : 26, zHand],
+      [h + 32, w, f ? 18 : 21, 32, zHand + 2],
+      [h + 56, w + 1, f ? 16 : 18, 35, zHand + 1],
+      [h + 69, w, 14, 32, zHand],
+      [h + 77, w - 3, 10, 24, zHand],
+      [h + 83, w - 5, 1, 3, zHand],
     )
+    loft('arm', side, upper, armChain, 154, 64, (p, c, s, d, u, r) => {
+      const shoulder = 1 - smooth(p.y, 311, 423)
+      const hand = smooth(p.y, h - 78, h + 8)
+      // Keep projections inside the lit skin, away from the silhouette in
+      // the reference plates. Both hands share the same wrist skin sample.
+      const sample = u - shoulder * (f ? 5 : 4)
+      p.tx =
+        d * sample +
+        s * r * (0.65 - shoulder * 0.21 - 0.18 * bell(p.y - 481, 60))
+      p.bx =
+        d * (sample - 5 + 2 * bell(p.y - 478, 55)) +
+        s * r * (0.46 - shoulder * 0.08)
+      p.ty += 35 * (1 - smooth(p.y, 296, 392))
+      p.by += 42 * (1 - smooth(p.y, 296, 414))
+      p.z += c * 4 * bell(p.y - 435, 35) * bell(s, 0.4)
+      if (hand) {
+        const palm = smooth(p.y, h, h + 56)
+        p.x -= d * 7 * c * palm
+        p.tx = T.MathUtils.lerp(p.tx, d * (f ? 194 : 209) + s * 6, hand)
+        p.bx = T.MathUtils.lerp(p.bx, d * (f ? 192 : 209) + s * 7, hand)
+        p.ty = T.MathUtils.lerp(p.ty, 638 + (p.y - h) * 0.245, hand)
+        p.by = p.ty
+        p.bias =
+          0.05 * hand +
+          0.13 * bell(p.y - h - 72, 6) * Math.pow(Math.sin(p.z * 0.185), 2)
+      }
+    })
     for (let i = 0; i < 5; i++) {
-      const thumb = i === 4,
-        a = thumb ? w - 12 : w + 10 - i * 4,
-        z = thumb ? 46 : i * 15
-      const start = h + (thumb ? 29 : 56),
-        end = h + [127, 143, 154, 144, 107][i]
-      const r = thumb ? 8 : 7.15
-      loft(
-        'palm',
-        side,
-        [
-          [start, a, 3, 3, z],
-          [start + 13, a, r, r + 1, z],
-          [end - 39, a - (thumb ? 12 : 3), r, r, z + 3],
-          [end - 9, a - (thumb ? 16 : 8), r * 0.78, r * 0.83, z + 8],
-          [end, a - (thumb ? 17 : 9), 0.5, 0.5, z + 9],
-        ],
-        [[hand]],
-        19,
-        14,
-        (p, c, s, d) => {
-          p.tx = d * (w + 1 + s * 4)
-          p.bx = d * (w - 1 + s * 4)
-          p.ty = h + 24 + Math.min(23, (p.ty - start) * 0.28)
-          p.by = p.ty
-        },
-      )
+      // Little, ring, middle, index and opposing thumb in a relaxed grip.
+      const thumb = i === 4
+      const start = h + [52, 57, 60, 56, 17][i],
+        end = h + [129, 146, 157, 146, 109][i] - (f ? 6 : 0)
+      const base = w + [6, 4, 0, -5, -8][i]
+      const r = [7.1, 8.1, 8.7, 8.35, 10.1][i] * (f ? 0.93 : 1)
+      const z = zHand + [-24, -8, 9, 25, 19][i]
+      const rows = []
+      for (const [t, k] of [
+        [0, 0.43],
+        [0.12, 1.08],
+        [0.26, 0.98],
+        [0.4, 0.89],
+        [0.45, 0.98],
+        [0.55, 0.87],
+        [0.66, 0.78],
+        [0.7, 0.83],
+        [0.78, 0.74],
+        [0.89, 0.74],
+        [0.95, 0.64],
+        [0.978, 0.51],
+        [0.993, 0.32],
+        [1, 0.04],
+      ]) {
+        const curl = thumb
+          ? 23 * t
+          : (29 - i * 3) * (t * t) - 3 * Math.sin(Math.PI * t)
+        const spread = thumb ? 31 * Math.sin(t * 1.92) : (i - 1.5) * 3 * t
+        rows.push([
+          start + t * (end - start),
+          base - curl,
+          r * k,
+          r * k * 0.98,
+          z + spread,
+        ])
+      }
+      loft('palm', side, rows, [[hand]], 76, 28, (p, c, s, d) => {
+        const t = (p.y - start) / (end - start)
+        p.tx = d * (f ? 194 : 209) + s * 5
+        p.bx = d * (f ? 192 : 209) + s * 5
+        p.ty = 636 + 27 * t + i * 2
+        p.by = p.ty
+        p.t = t
+        p.outward = thumb ? c : s * d
+        p.digit = 1
+        p.bias = 0.095 * (1 - smooth(t, 0.09, 0.3)) + 0.12 * (1 - s * s)
+      })
     }
     const legChain = [
       [hip],
@@ -407,8 +512,9 @@ export async function athlete(sex, top) {
           [1157, 108, 43, 54, -26],
           [1223, 111, 32, 42, -30],
           [1303, 116, 22, 32, -25],
-          [1356, 117, 21, 30, -23],
-          [1371, 117, 1, 1, -22],
+          [1356, 117, 23, 31, -23],
+          [1379, 117, 23, 33, -20],
+          [1402, 117, 1, 1, -22],
         ]
       : [
           [619, 53, 1, 2, 0],
@@ -418,58 +524,107 @@ export async function athlete(sex, top) {
           [803, 78, 73, 94, 4],
           [871, 85, 66, 84, 10],
           [930, 86, 56, 69, 10],
-          [974, 88, 45, 54, 7],
-          [1008, 90, 42, 50, 10],
-          [1050, 98, 38, 44, 0],
-          [1102, 106, 48, 58, -19],
-          [1151, 111, 47, 56, -28],
-          [1224, 113, 34, 42, -32],
-          [1293, 113, 22, 33, -29],
-          [1341, 113, 25, 32, -19],
-          [1365, 113, 1, 1, -17],
+          [970, 88, 47, 57, 8],
+          [1003, 91, 43, 52, 10],
+          [1039, 97, 40, 47, 4],
+          [1090, 105, 47, 55, -10],
+          [1147, 110, 47, 56, -22],
+          [1224, 113, 34, 42, -28],
+          [1293, 113, 24, 32, -28],
+          [1328, 113, 26, 34, -23],
+          [1352, 114, 26, 36, -20],
+          [1382, 114, 1, 1, -17],
         ]
     loft('leg', side, leg, legChain, 144, 60, (p, c, s, d, u, r) => {
       const cap = smooth(p.y, 650, 751)
-      p.tx = d * u + s * r * (0.7 + cap * 0.17)
-      p.bx = d * u + s * r * (0.71 + cap * 0.11)
+      p.tx = d * u + s * r * (0.69 + cap * 0.1 - 0.18 * bell(p.y - 1015, 72))
+      p.bx = d * u + s * r * (0.69 + cap * 0.07 - 0.17 * bell(p.y - 1015, 75))
       p.by = p.y + (f ? 8 : 0)
+      const ankle = smooth(p.y, 1190, 1290)
+      p.bx = T.MathUtils.lerp(p.bx, d * (f ? 116 : 111) + s * 12, ankle)
+      p.tx = T.MathUtils.lerp(p.tx, d * (f ? 116 : 113) + s * 13, ankle)
+      p.ty = p.y - Math.max(0, p.y - (f ? 1326 : 1260)) * 0.67
+      p.by = p.by - Math.max(0, p.by - (f ? 1339 : 1280)) * 0.69
+      p.z += bell(p.y - 1123, 67) * Math.min(0, c) * (4 + 5 * d * s)
+      p.x += d * 2.5 * bell(p.y - 1321, 12) * s * s
+      p.bias = 0.2 * smooth(p.y, bottom - 100, bottom - 74)
       p.z +=
         Math.max(c, 0) *
-        (8 * bell(p.y - 990, 30) * bell(s, 0.55) +
+        (5 * bell(p.y - 996, 31) * bell(s, 0.55) +
           5 * bell(p.y - 835, 80) * bell(s, 0.63))
     })
+    // Longitudinal sections follow the shoe from heel to toe. The outsole
+    // sweeps up at both ends. Cross-sections are flatter than the ankle.
     const shoe = f ? 117 : 114
-    loft(
-      'shoe',
-      side,
-      [
-        [bottom - 110, shoe, 2, 1, -14],
-        [bottom - 95, shoe, 24, 29, -20],
-        [bottom - 81, shoe, 31, 49, -24],
-        [bottom - 61, shoe, 33, 65, -13],
-        [bottom - 42, shoe + 3, 39, 97, 17],
-        [bottom - 30, shoe + 5, 43, 108, 23],
-        [bottom - 11, shoe + 5, 43, 111, 23],
-        [bottom - 3, shoe + 5, 41, 107, 23],
-        [bottom, shoe + 5, 0.1, 0.1, 20],
-      ],
-      [[foot]],
-      39,
-      44,
-      (p, c, s, d, u, r) => {
-        p.x += d * c * 9
-        p.tx = d * u + s * r * 0.71
-        p.bx = d * shoe + s * r * 0.64
-        p.ty = Math.min(p.ty, bottom - 8)
-        p.by = Math.min(p.by, bottom - 10)
-      },
-    )
+    // z, width, top height, bottom height, top pixel, bottom pixel
+    const sections = [
+      [-84, 0.4, 19, 18, 1120, 1122],
+      [-81, 16, 45, 9, 1035, 1170],
+      [-76, 25, 67, 4, 953, 1186],
+      [-67, 31, 85, 1, 873, 1198],
+      [-58, 33, 87, 0, 863, 1201],
+      [-47, 34, 78, 0, 897, 1202],
+      [-33, 34, 69, 0, 933, 1200],
+      [-17, 34, 71, 0, 926, 1200],
+      [-7, 34, 83, 0, 887, 1200],
+      [2, 35, 97, 0, 812, 1200],
+      [9, 36, 100, 0, 795, 1200],
+      [25, 37, 88, 0, 841, 1201],
+      [45, 39, 76, 0, 888, 1201],
+      [64, 43, 63, 0, 951, 1200],
+      [79, 44, 54, 1, 987, 1192],
+      [99, 43, 51, 4, 1003, 1176],
+      [119, 39, 48, 8, 1009, 1144],
+      [132, 27, 43, 15, 1021, 1110],
+      [138, 14, 38, 22, 1034, 1093],
+      [140, 0.4, 30, 29, 1055, 1059],
+    ]
+    const shoeRows = sections.map(([z, r, top, low]) => [
+      z,
+      shoe,
+      r,
+      (top - low) / 2,
+      (top + low) / 2,
+    ])
+    const flat = (x) => Math.sign(x) * Math.pow(Math.abs(x), 0.64)
+    loft('shoe', side, shoeRows, [[foot]], 106, 64, (p, c, s, d, u, r) => {
+      const z = p.y
+      const [, , high, low, topPixel, basePixel] = section(sections, z)
+      const v = 0.5 + 0.5 * flat(c)
+      const height = low + v * (high - low)
+      p.y = bottom - height
+      p.z = z
+      const toe = smooth(z, -42, 125)
+      p.x = (shoe + toe * 13) * d + r * flat(s)
+      p.u = T.MathUtils.clamp(157 + (z + 84) * 4.2, 184, 1090)
+      p.v = T.MathUtils.lerp(basePixel, topPixel, v)
+      p.facing = z < -40 ? -1 : 1
+      p.tx = (f ? 130 : 129) * d + s * r * 0.71
+      p.bx = (f ? 117 : 114) * d + s * r * 0.66
+      p.ty = bottom - (25 + 62 * (1 - toe)) * v - 18
+      p.by = bottom - 22 - v * 41
+      // Frontal lace detail on the upper. The sole and side panel share
+      // a single lateral chart with no front/back fade at the ankle.
+      p.mix =
+        1 -
+        (1 - smooth(0.28, 0.89, Math.abs(s))) *
+          smooth(0.4, 0.87, c) *
+          smooth(-8, 38, z) *
+          0.97
+      p.mix *= 1 - 0.98 * (1 - smooth(-84, -68, z)) * smooth(13, 23, height)
+      if (f) p.bias = 0.77 * (1 - smooth(12, 25, height))
+    })
   }
 
   const geometry = new T.BufferGeometry()
   geometry.setIndex(index)
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('atlasUV', new T.Float32BufferAttribute(texCoords, 4))
+  geometry.setAttribute(
+    'profileUV',
+    new T.Float32BufferAttribute(profileCoords, 3),
+  )
+  geometry.setAttribute('detail', new T.Float32BufferAttribute(details, 4))
   geometry.setAttribute('facing', new T.Float32BufferAttribute(mixSide, 1))
   geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndex, 4))
   geometry.setAttribute(
@@ -480,13 +635,14 @@ export async function athlete(sex, top) {
   const material = new T.ShaderMaterial({
     uniforms: {
       art: { value: tex },
+      profile: { value: profile },
       targetPoint: { value: new T.Vector3(0, -3, 0) },
     },
     vertexShader: `
      #include <common>
      #include <skinning_pars_vertex>
-     attribute vec4 atlasUV; attribute float facing;
-     varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
+     attribute vec3 profileUV; attribute vec4 detail; attribute vec4 atlasUV; attribute float facing;
+     varying vec3 uvProfile; varying vec4 surface; varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
      void main(){
        vec3 objectNormal=normal;
        vec3 transformed=position;
@@ -494,17 +650,32 @@ export async function athlete(sex, top) {
        #include <skinnormal_vertex>
        #include <skinning_vertex>
        norm=normalMatrix*objectNormal;
-       coords=atlasUV;side=facing;rest=position;
+       uvProfile=profileUV;surface=detail;coords=atlasUV;side=facing;rest=position;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
      }`,
     fragmentShader: `
-     uniform sampler2D art; uniform vec3 targetPoint;
-     varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
+     uniform sampler2D profile; uniform sampler2D art; uniform vec3 targetPoint;
+     varying vec3 uvProfile; varying vec4 surface; varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
      void main(){
        vec3 n=normalize(norm);
        vec3 a=texture2D(art,coords.xy).rgb,b=texture2D(art,coords.zw).rgb;
        vec3 col=mix(b,a,smoothstep(-.28,.28,side));
-       float light=.76+.30*max(0.,dot(n,normalize(vec3(-.4,.61,.74))));
+       vec3 flank=texture2D(profile,uvProfile.xy).rgb;
+       col=mix(col,flank,uvProfile.z);
+       float light=.68+.38*max(0.,dot(n,normalize(vec3(-.4,.61,.74))));
+       if(surface.x>.5){
+         // Dorsal nail plates, interphalangeal folds, warmer finger pads.
+         float t=surface.z, back=surface.y;
+         float tip=smoothstep(.78,.835,t)*(1.-smoothstep(.93,.97,t));
+         float nail=tip*smoothstep(.52,.77,back);
+         float crease=min(abs(t-.45),abs(t-.704));
+         col*=.87+.09*smoothstep(.12,.75,t);
+         col*=1.-.21*exp(-pow(crease*65.,2.));
+         col=mix(col,vec3(.72,.397,.307),.69*nail);
+         col+=vec3(.105,.07,.053)*nail*smoothstep(.894,.942,t);
+         light=mix(light,.47+.55*max(0.,dot(n,normalize(vec3(-.46,.43,.77)))),smoothstep(.1,.31,t));
+       }
+       col*=1.-surface.w;
        float rim=pow(1.-clamp(n.z,0.,1.),3.);
        col=col*light+rim*vec3(.071,.13,.24)+.024*pow(max(0.,n.y),8.);
        float d=distance(rest,targetPoint);
@@ -590,6 +761,7 @@ export async function athlete(sex, top) {
     const [kind, d, y, x, c] = parts[hit.face.a]
     const suf = (d || x) < 0 ? '_r' : '_l'
     if (kind === 'head') return y > 180 && c > 0 ? 'mandible' : 'skull'
+    if (kind === 'arm' && y > (f ? 703 : 693)) return 'hand' + suf
     if (kind === 'arm')
       return (
         (y < 388
@@ -635,6 +807,7 @@ export async function athlete(sex, top) {
     mark,
     release() {
       tex.dispose()
+      profile.dispose()
       skeleton.dispose()
     },
   }

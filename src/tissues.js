@@ -72,7 +72,7 @@ export const muscleShader = `
       s=y+.5*z-.48*x;
       white=.05+.62*endband;
     }else if(group==7){ // deltoid
-      s=x-.3*z+12.*cos(y*.024);
+      s=.36*x-.89*z+5.*sin(y*.018+x*.014);
       white=.045+.6*endband;
     }else if(group==8){
       s=z+.5*x;
@@ -81,12 +81,13 @@ export const muscleShader = `
       s=y+(.6-f)*x*2.+.22*z;
       white=.07+.65*endband+.46*band(x,1.,12.);
     }else if(group==10){
-      s=x+.41*z-.37*y;
+      s=sqrt(x*x+.26*z*z)+.14*z-.29*y;
       white=.1+.55*endband;
     }
-    float phase=s*2.13+.63*sin(s*.45+y*.042)+.27*cos(2.72*s);
-    float fibre=ridge(phase)+.057*sin(s*.35);
-    h+=fibre*.00022;
+    float phase=s*2.53+.37*sin(s*.24+y*.042)+.23*cos(z*.13+s*.064);
+    // Suppress aliasing on foreshortened surfaces and at low zoom.
+    float fibre=.66*ridge(phase)+.034*sin(s*.35)*(1.-smoothstep(1.,8.,fwidth(s)));
+    h+=fibre*.00016;
     c*=shadow*(1.+fibre);
     return mix(c,tendon*(.92+fibre)*shadow,clamp(white+fibre*.22,0.,.94));
   }

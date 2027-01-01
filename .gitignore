@@ -9,3 +9,5 @@ Body-Atlas.html
 data/
 *.sqlite*
 *.zip
+
+Body-Atlas-*.html
