@@ -20,6 +20,12 @@ html = html
   .replaceAll('/mark.svg', 'data:image/svg+xml;base64,' + b64('/mark.svg'))
   .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>')
 const models =
+  '<script type="application/octet-stream" id="athlete-hands">data:image/png;base64,' +
+  b64('/athlete-hands.png') +
+  '</script>' +
+  '<script type="application/octet-stream" id="athlete-faces">data:image/png;base64,' +
+  b64('/athlete-faces.png') +
+  '</script>' +
   '<script type="application/octet-stream" id="athlete-profile">data:image/png;base64,' +
   b64('/athlete-profile.png') +
   '</script>' +

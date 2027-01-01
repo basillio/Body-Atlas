@@ -65,3 +65,7 @@ The distributed male GLB has a smoothed lower torso and a neutral region marker 
 ## Body Atlas 4.3 adaptations
 
 The additional AI-created side atlas is registered to the articulated sports figures. The pectoral group meshes in chest-male.bin and chest-female.bin are illustrative volume reconstructions derived from the corresponding BodyParts3D / open-anatomy-3d meshes credited above. See scripts/pectoral.mjs for the conversion. Deltoid motion and regional contour adjustments are applied in the viewer. These surfaces are not intended for measurement.
+
+## Body Atlas 4.4 adaptations
+
+Both sports avatars use head and hand surfaces derived from the MakeHuman (CC0) skin in open-anatomy-3d (CC BY 4.0, attribution above). The extraction, clipping, subdivision and indexing in scripts/sculpt-avatar.mjs produce src/sculpt.json. Body Atlas fits the head and hand proportions, curves the digits, joins the neck and wrists, maps the textures and binds the surfaces to the moving skeleton. Both characters use separate facial proportions. The front portrait and hand texture sheets are AI-generated illustrations of fictional adults. These are illustrative characters.

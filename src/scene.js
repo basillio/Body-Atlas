@@ -173,7 +173,10 @@ export function viewer(canvas, select, hover, angle) {
   }
   function fit(id, reset = false) {
     autoFrame = id === 'portrait' || !id
-    const b = map.get(id)?.userData.box || full
+    const avatarBox =
+      special === 'avatar' && avatar?.mesh.visible && avatar.focusBounds(id)
+    if (avatarBox) avatar.syncMark(null)
+    const b = avatarBox || map.get(id)?.userData.box || full
     if (!b) return
     const d = b.getSize(new V()),
       center = b.getCenter(new V())

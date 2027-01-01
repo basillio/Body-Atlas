@@ -2,6 +2,7 @@
 // Section rows: height from crown in texture units, lateral centre, transverse
 // and sagittal radii, depth offset. The texture is static in the rest pose.
 import * as T from 'three'
+import { addHand, addHead } from './sculpt.js'
 
 const smooth = T.MathUtils.smoothstep
 const bell = (x, w) => Math.exp(-((x / w) ** 2))
@@ -27,7 +28,6 @@ function section(rows, y) {
 }
 
 export async function athlete(sex, top) {
-  const f = sex === 'female'
   // Direct background URLs also support multi-megabyte embedded offline images.
   const map = document.getElementById('map')
   map.dataset.sex = sex
@@ -35,17 +35,31 @@ export async function athlete(sex, top) {
     .backgroundImage.trim()
     .replace(/^url\(["']?|["']?\)$/g, '')
   const loader = new T.TextureLoader()
-  const [tex, profile] = await Promise.all([
+  const textures = await Promise.all([
     loader.loadAsync(url),
     loader.loadAsync(
       document.getElementById('athlete-profile')?.textContent ||
         '/athlete-profile.png',
     ),
+    loader.loadAsync(
+      document.getElementById('athlete-faces')?.textContent ||
+        '/athlete-faces.png',
+    ),
+    loader.loadAsync(
+      document.getElementById('athlete-hands')?.textContent ||
+        '/athlete-hands.png',
+    ),
   ])
-  profile.colorSpace = T.SRGBColorSpace
-  profile.anisotropy = 4
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
+  return createAthlete(sex, top, textures)
+}
+
+export function createAthlete(sex, top, textures) {
+  const f = sex === 'female'
+  const [tex, profile, faces, hands] = textures
+  for (const texture of textures) {
+    texture.colorSpace = T.SRGBColorSpace
+    texture.anisotropy = 4
+  }
   const bottom = f ? 1447 : 1427,
     unit = top / (bottom - 32)
   const world = (x, y, z = 0) =>
@@ -76,6 +90,7 @@ export async function athlete(sex, top) {
     skinWeight = [],
     texCoords = [],
     profileCoords = [],
+    faceCoords = [],
     details = [],
     mixSide = [],
     parts = []
@@ -96,6 +111,36 @@ export async function athlete(sex, top) {
     skinIndex.push(a.userData.index, b.userData.index, 0, 0)
     skinWeight.push(1 - w, w, 0, 0)
   }
+  function vertex(kind, side, point, c, chain) {
+    const v = world(point.x, point.y, point.z)
+    positions.push(v.x, v.y, v.z)
+    texCoords.push(
+      (cx + point.tx) / 1024,
+      1 - point.ty / 1536,
+      (rx - point.bx) / 1024,
+      1 - point.by / 1536,
+    )
+    profileCoords.push(
+      (point.u ?? 0) / 1254,
+      1 - (point.v ?? 0) / 1254,
+      point.mix ?? 0,
+    )
+    faceCoords.push(
+      (point.portraitX ?? 0) / 1536,
+      1 - (point.portraitY ?? 0) / 1024,
+      point.faceMix ?? 0,
+    )
+    details.push(
+      point.digit ?? 0,
+      point.outward ?? 0,
+      point.t ?? 0,
+      point.bias ?? 0,
+    )
+    mixSide.push(point.facing ?? c)
+    parts.push([kind, side, point.y, point.x, c])
+    weights(chain, point.y)
+    return parts.length - 1
+  }
   // Each loft is closed in the radial direction. Evaluate front/back UVs at
   // every ring, preserving the resting texture as the skeleton moves.
   function loft(kind, side, rows, chain, steps, segments = 48, detail = null) {
@@ -110,42 +155,20 @@ export async function athlete(sex, top) {
         const x = (side || 1) * center + radius * s
         const point = { x, y, z: z0 + depth * c, tx: x, ty: y, bx: x, by: y }
         if (detail) detail(point, c, s, side, center, radius)
-        const v = world(point.x, point.y, point.z)
-        positions.push(v.x, v.y, v.z)
-        texCoords.push(
-          (cx + point.tx) / 1024,
-          1 - point.ty / 1536,
-          (rx - point.bx) / 1024,
-          1 - point.by / 1536,
-        )
-        profileCoords.push(
-          (point.u ?? 0) / 1254,
-          1 - (point.v ?? 0) / 1254,
-          point.mix ?? 0,
-        )
-        details.push(
-          point.digit ?? 0,
-          point.outward ?? 0,
-          point.t ?? 0,
-          point.bias ?? 0,
-        )
-        mixSide.push(point.facing ?? c)
-        parts.push([kind, side, point.y, point.x, c])
-        weights(chain, point.y)
+        vertex(kind, side, point, c, chain)
         if (i === 0) continue
         const A = start + (i - 1) * segments + j,
           B = start + (i - 1) * segments + ((j + 1) % segments)
         index.push(A, A + segments, B, B, A + segments, B + segments)
       }
     }
+    return { start, count: segments, last: start + steps * segments }
   }
 
   const bodyChain = [[neck], [chest, 272, 51], [spine, 476, 97], [hip, 603, 76]]
   const trunk = f
     ? [
-        [166, 0, 28, 47, -10],
-        [216, 0, 39, 47, -7],
-        [256, 0, 43, 50, -6],
+        [258, 0, 44, 51, -6],
         [278, 0, 70, 57, -7],
         [301, 0, 126, 65, -6],
         [340, 0, 128, 82, -1],
@@ -163,9 +186,7 @@ export async function athlete(sex, top) {
         [765, 0, 1, 1, -8],
       ]
     : [
-        [145, 0, 30, 53, -11],
-        [199, 0, 47, 51, -10],
-        [237, 0, 52, 53, -8],
+        [240, 0, 53, 54, -8],
         [260, 0, 82, 65, -7],
         [288, 0, 138, 79, -5],
         [322, 0, 149, 95, -3],
@@ -182,7 +203,7 @@ export async function athlete(sex, top) {
         [775, 0, 48, 72, -12],
         [786, 0, 1, 1, -7],
       ]
-  loft('core', 0, trunk, bodyChain, 138, 88, (p, c, s) => {
+  const collarRing = loft('core', 0, trunk, bodyChain, 138, 88, (p, c, s) => {
     const x = Math.abs(p.x),
       y = p.y
     const pec =
@@ -212,85 +233,13 @@ export async function athlete(sex, top) {
     p.bx *= 1 - 0.12 * edge
   })
 
-  // Calibrated lateral landmarks. UV blending is in bind space, never in
-  // camera space. The brow, tip of the nose and chin remain fixed on orbit.
-  const dy = f ? 25 : 0
-  const outline = [
-    [34, 0.4, -9, -8],
-    [36, 18, -33, 16],
-    [42, 33, -51, 37],
-    [53, 46, -68, 54],
-    [68, 55, -78, 66],
-    [83, 60, -84, 73],
-    [105, 61, -86, 79],
-    [116, 60, -85, 80],
-    [126, 59, -83, 77],
-    [138, 58, -78, 77],
-    [150, 57, -72, 77],
-    [163, 55, -63, 78],
-    [174, 53, -53, 79],
-    [185, 51, -37, 78],
-    [196, 46, -16, 76],
-    [205, 36, 9, 76],
-    [212, 26, 28, 73],
-    [217, 15, 43, 66],
-    [219, 0.5, 55, 56],
-  ]
-  const skull = outline.map(([y, r, b, a]) => [
-    y + dy,
-    0,
-    r * (f ? 0.98 : 1),
-    (a - b) * 0.5,
-    (a + b) * 0.5,
-  ])
-  const portraitRows = [
-    [34, 40, 92],
-    [68, 139, 173],
-    [94, 217, 243],
-    [113, 276, 302],
-    [126, 315, 348],
-    [151, 391, 428],
-    [160, 419, 455],
-    [178, 478, 512],
-    [202, 554, 579],
-    [219, 596, 606],
-  ]
-  loft('head', 0, skull, [[head]], 124, 128, (p, c, s) => {
-    const x = Math.abs(p.x),
-      y = p.y - dy
-    const bridge =
-      bell(x, 10.6) * (12 * bell(y - 142, 21) + 10.7 * bell(y - 151, 9))
-    const nostril = 8 * bell(x - 9, 5.5) * bell(y - 154, 5)
-    const relief =
-      bridge +
-      nostril -
-      6 * bell(x - 24, 15) * bell(y - 126, 8) +
-      3 * bell(x - 24, 18) * bell(y - 113, 7) +
-      6 * bell(x - 33, 13) * bell(y - 143, 14) +
-      bell(x, 19) *
-        (4 * bell(y - 173, 5) +
-          3.5 * bell(y - 182, 5) -
-          0.6 * bell(y - 178, 1.5)) +
-      5 * bell(x, 20) * bell(y - 202, 10)
-    p.z += Math.max(0, c) * relief * (f ? 0.86 : 1)
-    p.tx *= 0.978
-    p.bx *= 0.92
-    p.ty = Math.max(p.ty, f ? 76 : 41)
-    p.by = Math.max(p.by, f ? 81 : 44)
-    const profileY = section(portraitRows, y)[f ? 2 : 1]
-    p.u = (f ? 901 : 260) + p.z * (f ? 3.03 : 3.06)
-    p.v = profileY
-    // Place the jaw above its underside, without projecting the backdrop.
-    if (y > 177) p.v -= smooth(y, 177, 213) * Math.max(0, 59 - p.z) * 0.42
-    const lateral = smooth(Math.abs(s), 0.55, 0.87)
-    p.mix = lateral * smooth(y, 40, 72) * (1 - smooth(y, 206, 219))
-    if (c < 0) p.mix *= smooth(c, -0.88, -0.15)
-    // The rear quadrant under the ear is neck, not a mirrored beard.
-    if (c < 0 && y > 160) {
-      p.by = Math.min(p.by, dy + 191)
-      p.bx *= 1 - 0.32 * smooth(y, 160, 205)
-    }
-  })
+  const headChain = [[head], [neck, f ? 235 : 216, 28], [chest, 272, 51]]
+  addHead(
+    f,
+    collarRing,
+    (p) => vertex(p.neck ? 'core' : 'head', 0, p, p.facing, headChain),
+    index,
+  )
   if (f)
     loft(
       'head',
@@ -316,34 +265,6 @@ export async function athlete(sex, top) {
       },
     )
   for (const side of [-1, 1]) {
-    const e = 150 + dy
-    loft(
-      'head',
-      side,
-      [
-        [e - 22, 57, 0.5, 0.5, -10],
-        [e - 19, 60, 5, 10, -11],
-        [e - 12, 62, 6, 15, -10],
-        [e, 62, 6, 16, -7],
-        [e + 13, 59, 6, 13, -2],
-        [e + 20, 56, 5, 8, 1],
-        [e + 23, 54, 0.6, 0.5, 1],
-      ],
-      [[head]],
-      36,
-      36,
-      (p, c, s) => {
-        const t = (p.y - e) / 22
-        p.x -= side * 3 * bell(t, 0.59) * bell(c - 0.14, 0.56)
-        p.u = (f ? 901 : 260) + p.z * (f ? 3.03 : 3.06)
-        p.v = section(portraitRows, p.y - dy)[f ? 2 : 1]
-        p.mix = smooth(s * side, -0.53, 0.36)
-        p.tx = side * (f ? 58 : 59)
-        p.bx = side * 49
-        p.ty = dy + 149 + 17 * t
-        p.by = dy + 205 + 5 * t
-      },
-    )
     const shoulder = bone(
       chest,
       'upper arm ' + side,
@@ -358,7 +279,13 @@ export async function athlete(sex, top) {
       525,
       -10,
     )
-    const hand = bone(elbow, 'wrist ' + side, side * (f ? 204 : 219), 695, 15)
+    const hand = bone(
+      elbow,
+      'wrist ' + side,
+      side * (f ? 205 : 217),
+      f ? 703 : 693,
+      f ? 21 : 29,
+    )
     const thigh = bone(hip, 'thigh ' + side, side * 71, 705, -5)
     const knee = bone(thigh, 'lower leg ' + side, side * 100, 1000, 4)
     const foot = bone(knee, 'foot ' + side, side * 114, 1314, -23)
@@ -367,7 +294,7 @@ export async function athlete(sex, top) {
       [chest],
       [shoulder, 338, 57],
       [elbow, 526, 36],
-      [hand, 705, 20],
+      [hand, f ? 703 : 693, 20],
     ]
     const upper = f
       ? [
@@ -382,9 +309,6 @@ export async function athlete(sex, top) {
           [547, 168, 31, 38, -8],
           [582, 177, 29, 37, -3],
           [631, 191, 21, 29, 7],
-          [696, 205, 14, 21, 19],
-          [721, 206, 16, 23, 23],
-          [734, 206, 1, 1, 23],
         ]
       : [
           [284, 119, 1, 1, -5],
@@ -398,98 +322,49 @@ export async function athlete(sex, top) {
           [531, 188, 36, 40, -8],
           [572, 194, 37, 44, 2],
           [614, 205, 30, 35, 12],
-          [682, 216, 19, 27, 26],
-          [706, 217, 20, 25, 31],
-          [731, 217, 1, 1, 31],
         ]
     const w = f ? 205 : 217,
       h = f ? 703 : 693,
       zHand = f ? 21 : 29
-    upper.splice(-2)
-    upper.push(
-      [h + 10, w, f ? 15 : 19, f ? 22 : 26, zHand],
-      [h + 32, w, f ? 18 : 21, 32, zHand + 2],
-      [h + 56, w + 1, f ? 16 : 18, 35, zHand + 1],
-      [h + 69, w, 14, 32, zHand],
-      [h + 77, w - 3, 10, 24, zHand],
-      [h + 83, w - 5, 1, 3, zHand],
+    upper.push([h - 6, w, f ? 14.5 : 19, f ? 20 : 24, zHand])
+    const cuff = loft(
+      'arm',
+      side,
+      upper,
+      armChain,
+      154,
+      64,
+      (p, c, s, d, u, r) => {
+        const shoulder = 1 - smooth(p.y, 311, 423)
+        const hand = smooth(p.y, h - 78, h + 8)
+        // Keep projections inside the lit skin, away from the silhouette in
+        // the reference plates. Both hands share the same wrist skin sample.
+        const sample = u - shoulder * (f ? 5 : 4)
+        p.tx =
+          d * sample +
+          s * r * (0.65 - shoulder * 0.21 - 0.18 * bell(p.y - 481, 60))
+        p.bx =
+          d * (sample - 5 + 2 * bell(p.y - 478, 55)) +
+          s * r * (0.46 - shoulder * 0.08)
+        p.ty += 35 * (1 - smooth(p.y, 296, 392))
+        p.by += 42 * (1 - smooth(p.y, 296, 414))
+        p.z += c * 4 * bell(p.y - 435, 35) * bell(s, 0.4)
+        if (hand) {
+          p.tx = T.MathUtils.lerp(p.tx, d * (f ? 194 : 209) + s * 6, hand)
+          p.bx = T.MathUtils.lerp(p.bx, d * (f ? 192 : 209) + s * 7, hand)
+          p.ty = T.MathUtils.lerp(p.ty, 638 + (p.y - h) * 0.245, hand)
+          p.by = p.ty
+          p.bias = 0.05 * hand
+        }
+      },
     )
-    loft('arm', side, upper, armChain, 154, 64, (p, c, s, d, u, r) => {
-      const shoulder = 1 - smooth(p.y, 311, 423)
-      const hand = smooth(p.y, h - 78, h + 8)
-      // Keep projections inside the lit skin, away from the silhouette in
-      // the reference plates. Both hands share the same wrist skin sample.
-      const sample = u - shoulder * (f ? 5 : 4)
-      p.tx =
-        d * sample +
-        s * r * (0.65 - shoulder * 0.21 - 0.18 * bell(p.y - 481, 60))
-      p.bx =
-        d * (sample - 5 + 2 * bell(p.y - 478, 55)) +
-        s * r * (0.46 - shoulder * 0.08)
-      p.ty += 35 * (1 - smooth(p.y, 296, 392))
-      p.by += 42 * (1 - smooth(p.y, 296, 414))
-      p.z += c * 4 * bell(p.y - 435, 35) * bell(s, 0.4)
-      if (hand) {
-        const palm = smooth(p.y, h, h + 56)
-        p.x -= d * 7 * c * palm
-        p.tx = T.MathUtils.lerp(p.tx, d * (f ? 194 : 209) + s * 6, hand)
-        p.bx = T.MathUtils.lerp(p.bx, d * (f ? 192 : 209) + s * 7, hand)
-        p.ty = T.MathUtils.lerp(p.ty, 638 + (p.y - h) * 0.245, hand)
-        p.by = p.ty
-        p.bias =
-          0.05 * hand +
-          0.13 * bell(p.y - h - 72, 6) * Math.pow(Math.sin(p.z * 0.185), 2)
-      }
-    })
-    for (let i = 0; i < 5; i++) {
-      // Little, ring, middle, index and opposing thumb in a relaxed grip.
-      const thumb = i === 4
-      const start = h + [52, 57, 60, 56, 17][i],
-        end = h + [129, 146, 157, 146, 109][i] - (f ? 6 : 0)
-      const base = w + [6, 4, 0, -5, -8][i]
-      const r = [7.1, 8.1, 8.7, 8.35, 10.1][i] * (f ? 0.93 : 1)
-      const z = zHand + [-24, -8, 9, 25, 19][i]
-      const rows = []
-      for (const [t, k] of [
-        [0, 0.43],
-        [0.12, 1.08],
-        [0.26, 0.98],
-        [0.4, 0.89],
-        [0.45, 0.98],
-        [0.55, 0.87],
-        [0.66, 0.78],
-        [0.7, 0.83],
-        [0.78, 0.74],
-        [0.89, 0.74],
-        [0.95, 0.64],
-        [0.978, 0.51],
-        [0.993, 0.32],
-        [1, 0.04],
-      ]) {
-        const curl = thumb
-          ? 23 * t
-          : (29 - i * 3) * (t * t) - 3 * Math.sin(Math.PI * t)
-        const spread = thumb ? 31 * Math.sin(t * 1.92) : (i - 1.5) * 3 * t
-        rows.push([
-          start + t * (end - start),
-          base - curl,
-          r * k,
-          r * k * 0.98,
-          z + spread,
-        ])
-      }
-      loft('palm', side, rows, [[hand]], 76, 28, (p, c, s, d) => {
-        const t = (p.y - start) / (end - start)
-        p.tx = d * (f ? 194 : 209) + s * 5
-        p.bx = d * (f ? 192 : 209) + s * 5
-        p.ty = 636 + 27 * t + i * 2
-        p.by = p.ty
-        p.t = t
-        p.outward = thumb ? c : s * d
-        p.digit = 1
-        p.bias = 0.095 * (1 - smooth(t, 0.09, 0.3)) + 0.12 * (1 - s * s)
-      })
-    }
+    addHand(
+      f,
+      side,
+      { start: cuff.last, count: cuff.count },
+      (p) => vertex('palm', side, p, p.facing, armChain),
+      index,
+    )
     const legChain = [
       [hip],
       [thigh, 733, 65],
@@ -624,6 +499,7 @@ export async function athlete(sex, top) {
     'profileUV',
     new T.Float32BufferAttribute(profileCoords, 3),
   )
+  geometry.setAttribute('faceUV', new T.Float32BufferAttribute(faceCoords, 3))
   geometry.setAttribute('detail', new T.Float32BufferAttribute(details, 4))
   geometry.setAttribute('facing', new T.Float32BufferAttribute(mixSide, 1))
   geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndex, 4))
@@ -636,13 +512,15 @@ export async function athlete(sex, top) {
     uniforms: {
       art: { value: tex },
       profile: { value: profile },
+      portrait: { value: faces },
+      hands: { value: hands },
       targetPoint: { value: new T.Vector3(0, -3, 0) },
     },
     vertexShader: `
      #include <common>
      #include <skinning_pars_vertex>
-     attribute vec3 profileUV; attribute vec4 detail; attribute vec4 atlasUV; attribute float facing;
-     varying vec3 uvProfile; varying vec4 surface; varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
+     attribute vec3 faceUV; attribute vec3 profileUV; attribute vec4 detail; attribute vec4 atlasUV; attribute float facing;
+     varying vec3 uvFace; varying vec3 uvProfile; varying vec4 surface; varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
      void main(){
        vec3 objectNormal=normal;
        vec3 transformed=position;
@@ -650,34 +528,37 @@ export async function athlete(sex, top) {
        #include <skinnormal_vertex>
        #include <skinning_vertex>
        norm=normalMatrix*objectNormal;
-       uvProfile=profileUV;surface=detail;coords=atlasUV;side=facing;rest=position;
+       uvFace=faceUV;uvProfile=profileUV;surface=detail;coords=atlasUV;side=facing;rest=position;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
      }`,
     fragmentShader: `
-     uniform sampler2D profile; uniform sampler2D art; uniform vec3 targetPoint;
-     varying vec3 uvProfile; varying vec4 surface; varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
+     uniform sampler2D hands; uniform sampler2D portrait; uniform sampler2D profile; uniform sampler2D art; uniform vec3 targetPoint;
+     varying vec3 uvFace; varying vec3 uvProfile; varying vec4 surface; varying vec4 coords; varying float side; varying vec3 norm; varying vec3 rest;
      void main(){
        vec3 n=normalize(norm);
        vec3 a=texture2D(art,coords.xy).rgb,b=texture2D(art,coords.zw).rgb;
        vec3 col=mix(b,a,smoothstep(-.28,.28,side));
+       vec3 original=col;
        vec3 flank=texture2D(profile,uvProfile.xy).rgb;
        col=mix(col,flank,uvProfile.z);
+       col=mix(col,texture2D(portrait,uvFace.xy).rgb,uvFace.z);
        float light=.68+.38*max(0.,dot(n,normalize(vec3(-.4,.61,.74))));
        if(surface.x>.5){
-         // Dorsal nail plates, interphalangeal folds, warmer finger pads.
-         float t=surface.z, back=surface.y;
-         float tip=smoothstep(.78,.835,t)*(1.-smoothstep(.93,.97,t));
-         float nail=tip*smoothstep(.52,.77,back);
-         float crease=min(abs(t-.45),abs(t-.704));
-         col*=.87+.09*smoothstep(.12,.75,t);
-         col*=1.-.21*exp(-pow(crease*65.,2.));
-         col=mix(col,vec3(.72,.397,.307),.69*nail);
-         col+=vec3(.105,.07,.053)*nail*smoothstep(.894,.942,t);
-         light=mix(light,.47+.55*max(0.,dot(n,normalize(vec3(-.46,.43,.77)))),smoothstep(.1,.31,t));
+         vec3 dorsal=texture2D(hands,uvProfile.xy).rgb;
+         vec3 palm=texture2D(hands,uvFace.xy).rgb;
+         vec3 skin=mix(palm*vec3(.92,.87,.81),dorsal*vec3(1.21,1.35,1.51),uvFace.z);
+         float bleed=smoothstep(.73,.87,skin.g/max(.001,skin.r))*smoothstep(.38,.54,skin.b);
+         skin=mix(skin,original,bleed);
+         skin*=mix(1.,1.12,surface.y);
+         float web=smoothstep(.18,.47,abs(surface.z-.5));
+         col=mix(original,skin,.83*uvProfile.z*web);
+         light=mix(light,.59+.49*max(0.,dot(n,normalize(vec3(-.46,.43,.77)))),uvProfile.z);
        }
+       if(surface.x<-.5) col=mix(col,vec3(.052,.009,.007),surface.z);
        col*=1.-surface.w;
        float rim=pow(1.-clamp(n.z,0.,1.),3.);
-       col=col*light+rim*vec3(.071,.13,.24)+.024*pow(max(0.,n.y),8.);
+       float edge=surface.x<-.5?.26:1.;
+       col=col*light+edge*(rim*vec3(.071,.13,.24)+.024*pow(max(0.,n.y),8.));
        float d=distance(rest,targetPoint);
        vec3 gold=mix(vec3(1.,.47,.018),vec3(1.,.95,.74),smoothstep(.012,.016,d));
        col=mix(col,vec3(1.,.33,.015),.24*(1.-smoothstep(.019,.046,d)));
@@ -737,6 +618,25 @@ export async function athlete(sex, top) {
     mesh.updateMatrixWorld(true)
     mesh.boundingSphere = null
   }
+  // Focus the posed avatar itself. The anatomical layer uses a different
+  // resting hand pose and its bounding boxes do not track idle motion.
+  function focusBounds(key) {
+    const head = key === 'skull' || key === 'mandible'
+    const side = key === 'hand_l' ? 1 : key === 'hand_r' ? -1 : 0
+    if (!head && !side) return null
+    const box = new T.Box3(),
+      v = new T.Vector3()
+    mesh.updateMatrixWorld(true)
+    for (let i = 0; i < parts.length; i++) {
+      const [kind, d] = parts[i]
+      if (head ? kind === 'head' : kind === 'palm' && d === side) {
+        box.expandByPoint(
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld),
+        )
+      }
+    }
+    return box.isEmpty() ? null : box
+  }
   let markedKey
   function syncMark(key) {
     if (key !== markedKey) {
@@ -760,7 +660,8 @@ export async function athlete(sex, top) {
   function pick(hit) {
     const [kind, d, y, x, c] = parts[hit.face.a]
     const suf = (d || x) < 0 ? '_r' : '_l'
-    if (kind === 'head') return y > 180 && c > 0 ? 'mandible' : 'skull'
+    if (kind === 'head')
+      return y > (f ? 202 : 182) && c > 0.19 ? 'mandible' : 'skull'
     if (kind === 'arm' && y > (f ? 703 : 693)) return 'hand' + suf
     if (kind === 'arm')
       return (
@@ -803,11 +704,14 @@ export async function athlete(sex, top) {
     mesh,
     animate,
     pick,
+    focusBounds,
     syncMark,
     mark,
     release() {
       tex.dispose()
       profile.dispose()
+      faces.dispose()
+      hands.dispose()
       skeleton.dispose()
     },
   }

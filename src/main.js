@@ -1137,6 +1137,16 @@ document.addEventListener('click', (e) => {
       return cabinet.saveFavorite(chosen, !stars.has(chosen))
     case 'only':
     case 'focus':
+      if (
+        d.act === 'focus' &&
+        mode === '3d' &&
+        study === 'avatar' &&
+        /^(skull|mandible|hand_[lr])$/.test(chosen)
+      ) {
+        stop()
+        scene?.fit(chosen)
+        return
+      }
       mode = '3d'
       stop()
       if (d.act === 'only' || study !== 'layers') {
