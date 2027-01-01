@@ -11,3 +11,7 @@ data/
 *.zip
 
 Body-Atlas-*.html
+
+android/out/
+*.p12
+*.jks

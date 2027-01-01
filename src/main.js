@@ -6,6 +6,8 @@ import { drawLabels } from './plate'
 import { meaning } from './meaning.js'
 import '@fontsource-variable/manrope'
 import './style.css'
+import './phone.css'
+import { movement, refs } from './movement.js'
 import {
   Box,
   NotebookPen,
@@ -158,6 +160,13 @@ function art(i, cls = 'thumb') {
   )
 }
 function header() {
+  $('dock').innerHTML =
+    '<button id="phoneSelection" type="button" data-jump="selected"></button>' +
+    btn('jump', 'model', icon(Box, 20) + t('Модель', 'Модель')) +
+    btn('jump', 'search', icon(Search, 20) + t('Поиск', 'Пошук')) +
+    btn('jump', 'details', icon(BookOpen, 20) + t('Карточка', 'Картка')) +
+    btn('journal', 'add', icon(NotebookPen, 20) + t('Записать', 'Записати'))
+  $('dock').setAttribute('aria-label', t('Быстрый переход', 'Швидкий перехід'))
   cabinet.header()
   document.documentElement.lang = lang ? 'uk' : 'ru'
   document.title = $('brand').innerText = t('Атлас тела', 'Атлас тіла')
@@ -486,6 +495,8 @@ function details() {
     t('Вопросы', 'Питання'),
     t('Метафора', 'Метафора'),
     t('Восстановление', 'Відновлення'),
+    t('Остеопатия', 'Остеопатія'),
+    t('Кинезиология', 'Кінезіологія'),
   ]
   const block = (i) =>
     '<article class="b' +
@@ -525,6 +536,10 @@ function details() {
     'При внезапной сильной боли, давлении в груди, выраженной одышке, внезапной слабости с одной стороны или нарушении речи вызовите экстренную помощь.',
     'У разі раптового сильного болю, тиску в грудях, вираженої задишки, раптової слабкості з одного боку чи порушення мовлення викличте екстрену допомогу.',
   )
+  $('dock')
+    .querySelector('[data-jump=details]')
+    .setAttribute('aria-label', t('Карточка', 'Картка') + ' · ' + name(item))
+  $('phoneSelection').textContent = name(item) + '  ›'
   $('details').innerHTML =
     '<div class="heading"><div><h1 id="title">' +
     name(item) +
@@ -581,7 +596,11 @@ function details() {
     '<div class="tabs">' +
     tabNames.map((l, i) => btn('tab', i, l, tab === i)).join('') +
     '</div>' +
-    (tab === 5 ? care(item, lang) : '') +
+    (tab >= 6
+      ? movement(item, lang, tab, r[lang])
+      : tab === 5
+        ? care(item, lang)
+        : '') +
     ([0, 2, 4].includes(tab) ? meaning(item, lang) : '') +
     (tab === 2 ? block(2) : '') +
     (item.zone
@@ -599,7 +618,7 @@ function details() {
     '</p>' +
     (tab === 0
       ? [1, 2, 3, 4].map(block).join('')
-      : tab === 2 || tab === 5
+      : tab === 2 || tab >= 5
         ? ''
         : block(tab)) +
     '<p class="warn">' +
@@ -818,6 +837,26 @@ function library() {
       'Атлас допомагає вивчати тіло. Стрес і сон можуть впливати на біль, але за окремим симптомом не можна визначити емоцію, діагноз чи лікування. Повторюваний або незрозумілий біль обговоріть із лікарем.',
     ) +
     '</p>' +
+    '<h3>' +
+    t('Остеопатия и кинезиология', 'Остеопатія та кінезіологія') +
+    '</h3>' +
+    refs
+      .map(([name, url], i) =>
+        link(
+          url,
+          name,
+          [
+            t('Методы и ограничения', 'Методи й обмеження'),
+            t('Боль в пояснице', 'Біль у попереку'),
+            t('Наука о движении', 'Наука про рух'),
+            t('Обзор мышечного тестирования', 'Огляд м’язового тестування'),
+          ][i],
+        ),
+      )
+      .join('') +
+    '<h3>' +
+    t('Анатомия и боль', 'Анатомія й біль') +
+    '</h3>' +
     link(
       'https://openstax.org/books/anatomy-and-physiology-2e/pages/preface',
       'OpenStax · Anatomy and Physiology 2e',
@@ -991,6 +1030,14 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button')
   if (!b) return
   const d = b.dataset
+  if (d.jump) {
+    if (d.jump === 'model') window.scrollTo(0, 0)
+    else if (d.jump === 'search') {
+      document.querySelector('.explorer').scrollIntoView()
+      $('search').focus({ preventScroll: true })
+    } else $('details').scrollIntoView()
+    return
+  }
   if (d.journal) return observations.open(d.journal)
   if (d.library) return library()
   if (d.close) return $('dialog').close()
@@ -1043,11 +1090,24 @@ document.addEventListener('click', (e) => {
     if (i === 0) return studyView('portrait')
     return pick(defaults[i])
   }
-  if (d.pick) return pick(d.pick)
+  if (d.pick) {
+    pick(d.pick)
+    if (
+      matchMedia('(max-width:740px), (max-width:1020px) and (max-height:540px)')
+        .matches
+    )
+      $('details').scrollIntoView()
+    return
+  }
   if (d.mark) return pick(d.mark, true)
   if (d.tab) {
     tab = +d.tab
     details()
+    if (
+      matchMedia('(max-width:740px), (max-width:1020px) and (max-height:540px)')
+        .matches
+    )
+      document.querySelector('.tabs').scrollIntoView({ block: 'start' })
     if (tab)
       $('details').querySelector('.reader').scrollTop =
         $('details').querySelector('.banner')?.offsetHeight || 0

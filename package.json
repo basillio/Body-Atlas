@@ -6,13 +6,13 @@
     "pg": "8.23.1"
   },
   "name": "body-atlas",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "type": "module",
   "scripts": {
     "dev": "npm run build && npm start",
-    "build": "node test/check.mjs && node test/geometry.mjs && node test/avatar.mjs && vite build && node scripts/catalog.mjs",
+    "build": "node test/check.mjs && node test/geometry.mjs && node test/movement.mjs && node test/avatar.mjs && vite build && node scripts/catalog.mjs",
     "start": "node --env-file-if-exists=.env server.js",
-    "test": "node test/check.mjs && node test/geometry.mjs && node test/avatar.mjs",
+    "test": "node test/check.mjs && node test/geometry.mjs && node test/movement.mjs && node test/avatar.mjs",
     "test:labels": "node test/labels.mjs",
     "browser": "node test/browser.mjs",
     "test:journal": "node test/journal.mjs",

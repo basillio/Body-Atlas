@@ -7,7 +7,8 @@ export const escape = (text) =>
         c
       ],
   )
-const offline = location.protocol === 'file:'
+const android = location.hostname === 'appassets.androidplatform.net'
+const offline = android || location.protocol === 'file:'
 const messages = {
   server: [
     'Нет связи с сервером. Повторите позже.',
@@ -330,10 +331,15 @@ export function account({
   }
   function paint(next = 'login') {
     view = next
-    const fileMessage = t(
-      'В отдельном HTML доступны атлас, наблюдения и закладки браузера без регистрации. Для кабинета распакуйте ZIP и запустите start.cmd в Windows или bash start.sh в Ubuntu. Откройте http://localhost:3000.',
-      'В окремому HTML доступні атлас, спостереження та закладки браузера без реєстрації. Для кабінету розпакуйте ZIP і запустіть start.cmd у Windows або bash start.sh в Ubuntu. Відкрийте http://localhost:3000.',
-    )
+    const fileMessage = android
+      ? t(
+          'Наблюдения и избранное хранятся только в этом приложении. При удалении приложения данные будут удалены. Синхронизация с сайтом отключена.',
+          'Спостереження та обране зберігаються лише в цьому застосунку. Після видалення застосунку дані буде видалено. Синхронізацію із сайтом вимкнено.',
+        )
+      : t(
+          'В отдельном HTML доступны атлас, наблюдения и закладки браузера без регистрации. Для кабинета распакуйте ZIP и запустите start.cmd в Windows или bash start.sh в Ubuntu. Откройте http://localhost:3000.',
+          'В окремому HTML доступні атлас, спостереження та закладки браузера без реєстрації. Для кабінету розпакуйте ZIP і запустіть start.cmd у Windows або bash start.sh в Ubuntu. Відкрийте http://localhost:3000.',
+        )
     $('accountTitle').textContent = user
       ? t('Личный кабинет', 'Особистий кабінет')
       : t('Вход и регистрация', 'Вхід і реєстрація')
