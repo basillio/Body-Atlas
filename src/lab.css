@@ -1,0 +1,163 @@
+.kinLab {
+  color: #c5d6ec;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.kinLab h3 {
+  color: white;
+  font-size: 16px;
+  margin: 14px 0 4px;
+}
+.kinLab p {
+  margin: 6px 0 10px;
+}
+.kinLab button,
+.labQuick button,
+#labBar button,
+#labBar select {
+  border: 1px solid #325676;
+  background: #10253e;
+  color: #c5ecff;
+  font-size: 12px;
+  border-radius: 9px;
+  min-height: 34px;
+  padding: 6px 9px;
+  margin: 2px;
+  cursor: pointer;
+}
+.kinLab button.on,
+#labBar button.on {
+  background: #164460;
+  color: #8ffff4;
+  border-color: #36c2c8;
+}
+.kinLab details,
+.moveTrack {
+  border: 1px solid #254862;
+  background: #0b1e35;
+  border-radius: 12px;
+  padding: 10px 13px;
+  margin: 9px 0;
+}
+.kinLab summary,
+.moveTrack summary {
+  font-weight: 750;
+  color: #a5ecff;
+  cursor: pointer;
+}
+.kinLab small {
+  display: block;
+  color: #8aa4c8;
+  margin-top: 9px;
+}
+.kinLab a {
+  display: inline-block;
+  color: #88e4ef;
+  margin: 8px 5px;
+  font-size: 12px;
+}
+.labQuick {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.labQuick button {
+  flex: 1;
+}
+.trail {
+  color: #70f6e7;
+}
+#labBar {
+  position: absolute;
+  top: 49px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 100%;
+  text-align: center;
+  z-index: 5;
+}
+#labBar small {
+  display: block;
+  max-width: 490px;
+  margin: 3px auto;
+  color: #dce8ff;
+  font-size: 12px;
+  line-height: 1.35;
+}
+#labBar select {
+  max-width: 210px;
+  font: inherit;
+  font-size: 12px;
+}
+.viewer[data-lab='chain'] #stage {
+  top: 95px;
+}
+.viewer[data-lab='demo'] #stage {
+  top: 162px;
+}
+#studies button {
+  padding-inline: 8px;
+}
+.moveTrack {
+  color: #cbdef9;
+  font-size: 13px;
+}
+.moveTrack label {
+  margin-top: 9px;
+}
+.moveTrack p {
+  margin: 7px 0;
+}
+.compareRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.compareRow span {
+  background: #102e4c;
+  padding: 6px;
+  border-radius: 6px;
+}
+@container (max-width:570px) {
+  #studies button {
+    padding: 5px 5px;
+    font-size: 11px;
+    gap: 2px;
+  }
+  #studies button svg {
+    display: none;
+  }
+  #labBar {
+    width: 100%;
+    top: 43px;
+  }
+  #labBar select {
+    width: 96%;
+    max-width: 100%;
+    display: block;
+    margin: 0 auto 3px;
+    padding: 6px;
+  }
+  #labBar button {
+    min-height: 30px;
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  .viewer #labBar small {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+  #labBar:not([hidden]) ~ #stage {
+    top: 121px;
+  }
+  #labBar:has(#demoSelect):not([hidden]) ~ #stage {
+    top: 192px;
+  }
+}
+@container (max-width:345px) {
+  #studies button {
+    font-size: 10px;
+    padding-inline: 3px;
+  }
+}

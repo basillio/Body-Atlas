@@ -17,7 +17,7 @@ if [ -n "${ECJ:-}" ]; then
 else
  javac -source 8 -target 8 -bootclasspath "$jar:$bt/core-lambda-stubs.jar" -d "$tmp/classes" android/AtlasActivity.java
 fi
-"$bt/d8" --lib "$jar" --min-api 26 --output "$tmp" "$tmp"/classes/org/bodyatlas/mobile/*.class
+"$bt/d8" --lib "$jar" --min-api 26 --output "$tmp" "$tmp"/classes/org/bodyatlas/motion/*.class
 (cd "$tmp"; zip -q app.apk classes.dex)
 "$bt/zipalign" -f 4 "$tmp/app.apk" "$tmp/aligned.apk"
 key="${ATLAS_KEYSTORE:-$HOME/.android/body-atlas-test.p12}"

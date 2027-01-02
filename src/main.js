@@ -7,6 +7,16 @@ import { meaning } from './meaning.js'
 import '@fontsource-variable/manrope'
 import './style.css'
 import './phone.css'
+import './lab.css'
+import { lab, lines, linked, route, exercises, sources } from './lab.js'
+let line = 0,
+  side = '',
+  soloChain = false,
+  demo = 0,
+  playing = false,
+  pace = 1
+const activeLab = () => study === 'demo' || study === 'chain'
+
 import { movement, refs } from './movement.js'
 import {
   Box,
@@ -317,7 +327,68 @@ function list(reveal = false) {
 }
 function toolbar() {
   const viewer = $('stage').parentElement
-  viewer.dataset.study = mode === '3d' ? study : '2d'
+  viewer.dataset.study = mode === '3d' ? (activeLab() ? 'avatar' : study) : '2d'
+  viewer.dataset.lab = mode === '3d' && activeLab() ? study : ''
+  $('labBar').hidden = !viewer.dataset.lab
+  const opts = (arr, n) =>
+    arr
+      .map(
+        (r, i) =>
+          '<option value="' +
+          i +
+          '" ' +
+          (i === n ? 'selected' : '') +
+          '>' +
+          r[lang] +
+          '</option>',
+      )
+      .join('')
+  if (study === 'chain') {
+    $('labBar').innerHTML =
+      '<select id="chainSelect" aria-label="' +
+      t('Цепь', 'Ланцюг') +
+      '">' +
+      opts(lines, line) +
+      '</select>' +
+      ['', 'l', 'r']
+        .map((s, i) =>
+          btn(
+            'flank',
+            s || 'both',
+            [t('Обе', 'Обидва'), t('Лев.', 'Лів.'), t('Прав.', 'Прав.')][i],
+            s === side,
+          ),
+        )
+        .join('') +
+      btn(
+        'routeonly',
+        'yes',
+        soloChain ? t('Всё тело', 'Усе тіло') : t('Только цепь', 'Лише ланцюг'),
+        soloChain,
+      )
+    $('chainSelect').onchange = (e) => goLine(+e.target.value)
+  } else if (study === 'demo') {
+    $('labBar').innerHTML =
+      '<select id="demoSelect" aria-label="' +
+      t('Движение', 'Рух') +
+      '">' +
+      opts(exercises, demo) +
+      '</select>' +
+      btn(
+        'play',
+        'yes',
+        playing ? t('Пауза', 'Пауза') : t('Пуск', 'Пуск'),
+        playing,
+      ) +
+      btn('pace', 'yes', pace + '×') +
+      btn('rewind', 'yes', '↺', false, t('Сначала', 'Спочатку')) +
+      '<small>' +
+      exercises[demo][3 + lang] +
+      ' ' +
+      t('При боли остановитесь.', 'При болю зупиніться.') +
+      '</small>'
+    $('demoSelect').onchange = (e) => goDemo(+e.target.value)
+  }
   $('studies').hidden = mode !== '3d'
   $('studies').innerHTML =
     btn(
@@ -344,6 +415,12 @@ function toolbar() {
       icon(PersonStanding, 16) + t('Подписи', 'Підписи'),
       study === 'plate',
     )
+  $('studies').innerHTML += btn(
+    'study',
+    'chain',
+    t('Цепи', 'Ланцюги'),
+    study === 'chain',
+  )
   $('section').hidden = mode !== '3d' || study !== 'portrait'
   $('section').innerHTML = btn(
     'act',
@@ -586,6 +663,32 @@ function details() {
         t('Записать наблюдение', 'Записати спостереження'),
     ) +
     '<div class="scroll reader">' +
+    (item.system === 'muscles' && tab !== 7
+      ? '<div class="labQuick">' +
+        btn(
+          'demo',
+          /neck/.test(item.key)
+            ? 2
+            : /chest/.test(item.key)
+              ? 5
+              : /deltoid|shoulder|rotator/.test(item.key)
+                ? 1
+                : /arm/.test(item.key)
+                  ? 0
+                  : 3,
+          t('▷ Примеры', '▷ Приклади'),
+        ) +
+        btn('tab', 7, t('Карта мышцы', 'Карта м’яза')) +
+        (linked(item.key).length
+          ? btn('line', linked(item.key)[0], t('Цепи · 3D', 'Ланцюги · 3D'))
+          : '') +
+        '</div>'
+      : '') +
+    (tab === 5
+      ? '<div class="labQuick">' +
+        btn('tab', 7, t('Движения и упражнения · 3D', 'Рухи та вправи · 3D')) +
+        '</div>'
+      : '') +
     (item.region === 16
       ? ''
       : '<div class="banner">' +
@@ -596,6 +699,11 @@ function details() {
     '<div class="tabs">' +
     tabNames.map((l, i) => btn('tab', i, l, tab === i)).join('') +
     '</div>' +
+    (tab === 7
+      ? lab(item, lang, t, { study, line, side, demo }, (k) =>
+          name(recordMap().get(k)),
+        )
+      : '') +
     (tab >= 6
       ? movement(item, lang, tab, r[lang])
       : tab === 5
@@ -680,7 +788,13 @@ function render(reveal = false) {
   toolbar()
   details()
   if (ready)
-    scene.show(enabled, chosen, isolated, mode === '3d', study, sectionOpen)
+    scene.show(enabled, chosen, isolated, mode === '3d', study, sectionOpen, {
+      keys: study === 'chain' ? route(line, side) : null,
+      soloChain,
+      demo,
+      playing,
+      pace,
+    })
 }
 function stop() {
   spinning = false
@@ -691,7 +805,44 @@ function enable(k) {
   else enabled.delete('skin')
   enabled.add(k)
 }
+function labFrame(angle) {
+  stop()
+  mode = '3d'
+  isolated = false
+  tab = 7
+  open = current().region
+  enabled.clear()
+  enable('muscles')
+  enable('skeleton')
+  render(true)
+  if (ready) {
+    scene.fit(null)
+    scene.rotate(angle)
+  }
+  if (matchMedia('(max-width:1020px)').matches)
+    document.querySelector('.viewer').scrollIntoView({ block: 'center' })
+}
+function goLine(i) {
+  if (study !== 'chain') {
+    side = ''
+    soloChain = false
+  }
+  study = 'chain'
+  line = i
+  const keys = route(i, side)
+  if (!keys.has(chosen)) chosen = [...keys][Math.floor(keys.size / 2)]
+  labFrame(lines[i][2] * (side === 'r' ? -1 : 1))
+}
+function goDemo(i) {
+  study = 'demo'
+  demo = i
+  playing = false
+  scene?.rewind()
+  labFrame(exercises[demo][2])
+}
 function studyView(next) {
+  if (next === 'chain') return goLine(linked(chosen)[0] ?? line)
+
   study = next
   sectionOpen = true
   mode = '3d'
@@ -710,6 +861,12 @@ function studyView(next) {
 }
 function frameStudy() {
   scene.fit(study === 'portrait' ? 'portrait' : null)
+  if (activeLab())
+    return scene.rotate(
+      study === 'chain'
+        ? lines[line][2] * (side === 'r' ? -1 : 1)
+        : exercises[demo][2],
+    )
   const zone = faceZone(chosen)
   const turn =
     zone === 0
@@ -725,6 +882,19 @@ function frameStudy() {
 }
 function pick(key, fromMap = false) {
   stop()
+  if (study === 'chain' && mode === '3d' && linked(key).length) {
+    if (!route(line, side).has(key)) {
+      side = ''
+      line = linked(key)[0]
+    }
+    chosen = key
+    open = current().region
+    tab = 7
+    render(true)
+    return
+  }
+  if (study === 'demo' && fromMap) return
+
   if (mode === '3d' && study === 'avatar' && fromMap) {
     chosen = key
     tab = 0
@@ -840,6 +1010,7 @@ function library() {
     '<h3>' +
     t('Остеопатия и кинезиология', 'Остеопатія та кінезіологія') +
     '</h3>' +
+    sources.map(([name, url]) => link(url, name, '')).join('') +
     refs
       .map(([name, url], i) =>
         link(
@@ -1058,6 +1229,26 @@ document.addEventListener('click', (e) => {
     $('list').scrollTop = 0
     return
   }
+  if (d.line !== undefined) return goLine(+d.line)
+  if (d.node) return pick(d.node, true)
+  if (d.flank) {
+    side = d.flank === 'both' ? '' : d.flank
+    return goLine(line)
+  }
+  if (d.routeonly) {
+    soloChain = !soloChain
+    return render()
+  }
+  if (d.demo !== undefined) return goDemo(+d.demo)
+  if (d.play || d.pace || d.rewind) {
+    if (d.play) playing = !playing
+    if (d.pace) pace = pace === 1 ? 0.5 : 1
+    if (d.rewind) {
+      playing = false
+      scene?.rewind()
+    }
+    return render()
+  }
   if (d.study) return studyView(d.study)
   if (d.annotation) return pick(d.annotation, true)
   if (d.area) {
@@ -1233,6 +1424,11 @@ document.addEventListener('click', (e) => {
       toolbar()
       return
     case 'reset':
+      if (activeLab()) {
+        scene?.fit(null, true)
+        return
+      }
+
       if (study === 'avatar') return studyView('avatar')
       if (study !== 'layers') return studyView('plate')
       stop()

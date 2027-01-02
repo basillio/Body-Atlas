@@ -167,6 +167,17 @@ for (const sex of ['male', 'female']) {
   }
   assert(model.focusBounds('skull').equals(model.focusBounds('mandible')))
   assert.equal(model.focusBounds('pelvis'), null)
+  for (let i = 0; i < 6; i++) {
+    const pose = (t) => {
+      model.animate(0, 0, i, t)
+      return mesh.skeleton.bones.flatMap((b) => b.matrixWorld.toArray())
+    }
+    const rest = pose(0),
+      moved = pose(2)
+    assert(moved.every(Number.isFinite))
+    assert.notDeepEqual(moved, rest)
+    assert.deepEqual(pose(0), rest)
+  }
   model.release()
   g.dispose()
   mesh.material.dispose()

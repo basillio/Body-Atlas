@@ -50,6 +50,9 @@ export function viewer(canvas, select, hover, angle) {
     spin = false,
     prev = 0,
     lastPick
+  let labState = {},
+    demoTime = 0,
+    demoTick = 0
   function activity() {
     lastInput = performance.now()
     lastTick = 0
@@ -101,6 +104,21 @@ export function viewer(canvas, select, hover, angle) {
       } else if (animate) {
         clearTimeout(wakeTimer)
         wakeTimer = setTimeout(draw, Math.max(50, 3550 - (now - lastInput)))
+      }
+      if (special === 'demo' && avatar) {
+        const run =
+          labState.playing &&
+          !paused &&
+          !document.hidden &&
+          !document.querySelector('dialog[open]')
+        if (run && demoTick)
+          demoTime += Math.min(0.1, (now - demoTick) * 0.001) * labState.pace
+        demoTick = run ? now : 0
+        avatar.animate(0, 0, labState.demo, demoTime)
+        if (labState.playing) {
+          clearTimeout(wakeTimer)
+          wakeTimer = setTimeout(draw, run ? 30 : 260)
+        }
       }
       prev = now
       renderer.render(scene, camera)
@@ -324,12 +342,25 @@ export function viewer(canvas, select, hover, angle) {
     fit(null, true)
     return true
   }
-  function show(enabled, key, only, chosen, preset = '', section = true) {
+  function show(
+    enabled,
+    key,
+    only,
+    chosen,
+    preset = '',
+    section = true,
+    lab = {},
+  ) {
+    labState = lab
+    if (preset !== 'demo') demoTick = 0
+
     const outer =
-      preset === 'avatar' || (enabled.has('skin') && (!only || key === 'skin'))
+      preset === 'demo' ||
+      preset === 'avatar' ||
+      (enabled.has('skin') && (!only || key === 'skin'))
     if (avatar) {
       avatar.mesh.visible = outer
-      avatar.syncMark(outer && chosen ? key : null)
+      avatar.syncMark(outer && chosen && preset !== 'demo' ? key : null)
       if (special !== preset || !idleAllowed) {
         elapsed = 0
         avatar.animate(0, 0)
@@ -416,6 +447,26 @@ export function viewer(canvas, select, hover, angle) {
       o.material.depthTest = !marker
       if (marker) o.material.depthWrite = false
     }
+    if (preset === 'chain') {
+      head.visible = ghost.visible = false
+      for (const o of features) o.visible = false
+      for (const [id, o] of map) {
+        const member = lab.keys.has(id)
+        o.visible =
+          member ||
+          (!lab.soloChain &&
+            ['skeleton', 'muscles'].includes(o.userData.system))
+        o.material.uniforms.chosen.value = member ? (id === key ? 1 : -1) : 0
+        o.material.uniforms.fade.value = member
+          ? 1
+          : o.userData.system === 'skeleton'
+            ? 0.13
+            : 0.075
+        o.material.transparent = !member
+        o.material.depthWrite = member
+        o.renderOrder = member ? 0 : 1
+      }
+    }
     if (outer) {
       for (const o of map.values()) o.visible = false
       for (const o of features) o.visible = false
@@ -435,6 +486,7 @@ export function viewer(canvas, select, hover, angle) {
     camera.updateMatrixWorld()
     if (mark) scene.updateMatrixWorld()
     ray.setFromCamera(pointer, camera)
+    if (special === 'demo') return []
     if (avatar?.mesh.visible) {
       const hit = ray.intersectObject(avatar.mesh, false)[0]
       if (!hit) return []
@@ -484,7 +536,7 @@ export function viewer(canvas, select, hover, angle) {
           .map((m) => m.userData.key),
       ),
     ]
-    return keys
+    return special === 'chain' ? keys.filter((k) => labState.keys.has(k)) : keys
   }
   let hoverTimer
   canvas.addEventListener('pointerdown', (e) => {
@@ -540,6 +592,10 @@ export function viewer(canvas, select, hover, angle) {
     show,
     fit,
     rotate,
+    rewind: () => {
+      demoTime = demoTick = 0
+      draw()
+    },
     idle: (on) => {
       idleAllowed = on
       if (!on && avatar) {

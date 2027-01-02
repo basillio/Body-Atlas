@@ -1,3 +1,4 @@
+import { unpack, pack, moveForm, movementText, comparison } from './moveLog.js'
 import {
   CalendarDays,
   Check,
@@ -280,6 +281,7 @@ export function journal({
         '</span><span>' +
         t('Максимальная', 'Максимальна') +
         '</span></div></div>' +
+        moveForm(unpack(current.note), t) +
         '<label><span class="jSplit">' +
         t('Заметка · по желанию', 'Нотатка · за бажанням') +
         '<small id="jCount"></small></span>' +
@@ -289,7 +291,7 @@ export function journal({
           'Коли почалося, що посилило чи полегшило біль…',
         ) +
         '">' +
-        esc(current.note) +
+        esc(unpack(current.note).text) +
         '</textarea></label>' +
         '<p class="jPrivacy">' +
         privacy() +
@@ -352,7 +354,10 @@ export function journal({
       '</div><span class="jKindText">' +
       kindNames()[row.kind] +
       '</span>' +
-      (row.note ? '<p class="jNoteText">' + esc(row.note) + '</p>' : '') +
+      movementText(unpack(row.note), t) +
+      (unpack(row.note).text
+        ? '<p class="jNoteText">' + esc(unpack(row.note).text) + '</p>'
+        : '') +
       '<div class="jRowTools">' +
       action('map', t('На карте', 'На мапі'), MapPin, '', row.id) +
       mini('edit', t('Изменить', 'Змінити'), Pencil, row.id) +
@@ -409,6 +414,14 @@ export function journal({
             message +
             '</p>'
           : '') +
+        comparison(
+          records,
+          t,
+          (a) =>
+            esc(name(recordMap(a.model).get(a.key)).split(' · ')[0]) +
+            ' · ' +
+            modelName(a.model),
+        ) +
         (records.length
           ? records.map(line).join('')
           : '<div class="jEmpty">' +
@@ -491,6 +504,27 @@ export function journal({
   box.onsubmit = (e) => {
     e.preventDefault()
     const key = $('jKey').value
+    if (
+      +$('moveTask').value === 0 &&
+      (+$('moveL').value || +$('moveR').value)
+    ) {
+      $('moveTask').closest('details').open = true
+      $('moveTask').focus()
+      $('jError').hidden = false
+      $('jError').textContent = t(
+        'Выберите действие для сравнения.',
+        'Виберіть дію для порівняння.',
+      )
+      return
+    }
+    if (+$('moveTask').value && $('jNote').value.trim().length > 985) {
+      $('jError').hidden = false
+      $('jError').textContent = t(
+        'Для записи движения сократите заметку до 985 символов.',
+        'Для запису руху скоротіть нотатку до 985 символів.',
+      )
+      return
+    }
     const score = box.querySelector('[data-score][aria-pressed=true]')
     const item = entry(
       {
@@ -500,7 +534,12 @@ export function journal({
         kind: $('jKind').value,
         intensity: score ? +score.dataset.score : null,
         side: pair(key) || $('jSide').value,
-        note: $('jNote').value,
+        note: pack(
+          $('jNote').value,
+          +$('moveTask').value,
+          +$('moveL').value,
+          +$('moveR').value,
+        ),
       },
       contains,
     )

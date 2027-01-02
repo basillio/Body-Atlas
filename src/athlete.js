@@ -572,7 +572,7 @@ export function createAthlete(sex, top, textures) {
   const skeleton = new T.Skeleton(bones)
   mesh.bind(skeleton)
   mesh.frustumCulled = false
-  function animate(t, a) {
+  function animate(t, a, exercise = -1, seconds = 0) {
     // Left and right ankle anchors are fixed. A small shift of the pelvis
     // is balanced by hip/knee rotations and a counter-rotation in the chest.
     const shift =
@@ -593,6 +593,11 @@ export function createAthlete(sex, top, textures) {
       0.18 * glance,
       -0.032 * shift,
     )
+    const phase = 0.5 - 0.5 * Math.cos((seconds * Math.PI) / 3)
+    if (exercise === 2)
+      head.rotation.y = 0.52 * Math.sin((seconds * Math.PI) / 4)
+    if (exercise === 3)
+      chest.scale.set(1 + 0.035 * phase, 1 + 0.012 * phase, 1 + 0.09 * phase)
     for (const { side, shoulder, elbow, hand, thigh, knee, foot } of limbs) {
       shoulder.rotation.set(
         0.028 * side * shift + 0.019 * breath,
@@ -600,6 +605,13 @@ export function createAthlete(sex, top, textures) {
         side * 0.018 * breath - 0.024 * shift,
       )
       elbow.rotation.x = -0.026 * breath - 0.025 * side * shift
+      if (exercise === 0 || exercise === 4)
+        elbow.rotation.x = -(exercise === 4 ? 1.67 : 1.35) * phase
+      if (exercise === 1) shoulder.rotation.z = side * 0.98 * phase
+      if (exercise === 5) {
+        shoulder.rotation.z = side * 0.28 * phase
+        shoulder.rotation.x = 0.36 * phase
+      }
       hand.rotation.z = 0.029 * side * glance
       const angle = (-0.028 * shift) / (unit * (1314 - 705))
       thigh.rotation.z = angle - hip.rotation.z

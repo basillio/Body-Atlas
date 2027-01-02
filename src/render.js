@@ -171,6 +171,7 @@ export function material(item, female = false, box, lit = false) {
       #else
         lit+=accent*vec3(.29,.058,.004)+joint*vec3(.04,.32,.42);
       #endif
+      if(chosen<-.5)lit=vec3(.035,.95,.93)*(.24+.72*diffuse+.24*rim)*(.46+.54*occ)+.19*lit;
       gl_FragColor=vec4(lit,fade<.99?fade*(.42+rim*1.7):1.);
       #include <colorspace_fragment>
     }`,

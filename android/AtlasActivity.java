@@ -1,4 +1,4 @@
-package org.bodyatlas.mobile;
+package org.bodyatlas.motion;
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Build;
